@@ -1,0 +1,278 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+/// <summary>
+/// The referee. It builds the level from the PuzzleLevel asset, applies the tap rule,
+/// and decides win and lose. The other scripts only do their own job and raise events;
+/// every game rule lives here, in one place.
+/// </summary>
+public class GameplayManager : MonoBehaviour
+{
+    [Header("Level")]
+    [SerializeField] private LevelDatabase database;
+    [Tooltip("Level played first when Play is pressed (0 = Level 1).")]
+    [SerializeField, Min(0)] private int startLevelIndex;
+
+    [Header("Scene references")]
+    [SerializeField] private LoopConveyor conveyor;
+    [SerializeField] private LoopPath path;
+    [Tooltip("All 3 bowls; only the first 'openBowls' are used.")]
+    [SerializeField] private Bowl[] bowls = new Bowl[3];
+    [SerializeField] private CompostPot compost;
+    [SerializeField] private Transform lanesRoot;
+    [SerializeField] private InputController input;
+    [SerializeField] private HUD hud;
+
+    [Header("Greybox materials")]
+    [SerializeField] private Material crateMaterial;
+    [SerializeField] private Material coverMaterial;
+    [SerializeField] private Material ingredientMaterial;
+
+    [Header("Art (optional)")]
+    [Tooltip("Crate model. Empty = brown box.")]
+    [SerializeField] private GameObject cratePrefab;
+
+    [Header("Layout")]
+    [SerializeField, Min(0.1f)] private float laneSpacing = 2.4f;
+    [SerializeField, Min(0.1f)] private float crateRowGap = 1.2f;
+    [SerializeField, Min(0f)] private float crateSlideTime = 0.2f;
+    [SerializeField, Min(0.1f)] private float bowlSpacing = 2.4f;
+    [SerializeField, Min(0.05f)] private float ingredientSize = 0.45f;
+
+    [Header("Hops (into bowls and compost)")]
+    [SerializeField, Min(0.05f)] private float hopTime = 0.35f;
+    [SerializeField, Min(0f)] private float hopHeight = 1.2f;
+
+    [Header("HUD")]
+    [Tooltip("How many upcoming orders the HUD lists.")]
+    [SerializeField, Min(0)] private int ordersPreview = 2;
+
+    // Survives the scene reload, so Restart replays the same level and Next moves on.
+    // -1 means "not chosen yet": use startLevelIndex.
+    private static int levelIndex = -1;
+
+    // Without a domain reload, statics keep old values between Play sessions; reset it.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics() => levelIndex = -1;
+
+    private PuzzleLevel level;
+    private OrderQueue orders;
+    private readonly List<Bowl> activeBowls = new List<Bowl>();
+    private readonly List<CrateLane> lanes = new List<CrateLane>();
+    private float timer;
+    private int wiltedCount;
+    private bool gameOver;
+
+    public PuzzleLevel Level => level;
+    public float ElapsedTime => timer;
+    public int WiltedCount => wiltedCount;
+
+    private void OnEnable()
+    {
+        if (input != null) input.CrateTapped += OnCrateTapped;
+        GameEvents.BowlServed += OnBowlServed;
+        GameEvents.IngredientWilted += OnIngredientWilted;
+        GameEvents.CompostChanged += OnCompostChanged;
+    }
+
+    private void OnDisable()
+    {
+        if (input != null) input.CrateTapped -= OnCrateTapped;
+        GameEvents.BowlServed -= OnBowlServed;
+        GameEvents.IngredientWilted -= OnIngredientWilted;
+        GameEvents.CompostChanged -= OnCompostChanged;
+    }
+
+    private void Start()
+    {
+        if (levelIndex < 0) levelIndex = startLevelIndex;
+        level = database != null ? database.Get(levelIndex) : null;
+        if (level == null)
+        {
+            Debug.LogError("GameplayManager: no level found. Assign a LevelDatabase with levels.", this);
+            enabled = false;
+            return;
+        }
+        if (!level.Validate(out string msg))
+            Debug.LogWarning($"Level '{level.LevelName}' may not be winnable:\n{msg}", level);
+
+        orders = new OrderQueue(level.Orders, level.BowlSize);
+        BuildBowls();
+        compost.Setup(level.CompostLimit, level.MaxLaps > 0, hopTime, hopHeight);
+        conveyor.Setup(level, activeBowls, compost, hopTime, hopHeight);
+        BuildLanes();
+
+        int number = (int)Mathf.Repeat(levelIndex, database.Count) + 1;
+        hud.Init($"Level {number}: {level.LevelName}", level.Hint, level.MaxLaps > 0);
+        RefreshOrders();
+    }
+
+    /// <summary>Turns on the first openBowls bowls and spaces them evenly around x = 0.</summary>
+    private void BuildBowls()
+    {
+        activeBowls.Clear();
+        int n = Mathf.Min(level.OpenBowls, bowls.Length);
+        for (int i = 0; i < bowls.Length; i++)
+        {
+            bool active = i < n;
+            bowls[i].gameObject.SetActive(active);
+            if (!active) continue;
+
+            Vector3 p = bowls[i].transform.position;
+            p.x = (i - (n - 1) / 2f) * bowlSpacing;
+            bowls[i].transform.position = p;
+            bowls[i].ServeDistance = path.ClosestDistance(p); // where on the loop this bowl "catches" food
+            bowls[i].Setup(orders);
+            activeBowls.Add(bowls[i]);
+        }
+    }
+
+    /// <summary>One CrateLane per LaneData, centred: x = (i - (n-1)/2) * laneSpacing.</summary>
+    private void BuildLanes()
+    {
+        lanes.Clear();
+        int n = level.Lanes.Count;
+        for (int i = 0; i < n; i++)
+        {
+            var go = new GameObject($"Lane {i + 1}");
+            go.transform.SetParent(lanesRoot, false);
+            go.transform.localPosition = new Vector3((i - (n - 1) / 2f) * laneSpacing, 0f, 0f);
+            CrateLane lane = go.AddComponent<CrateLane>();
+            lane.Setup(crateRowGap, crateSlideTime);
+            foreach (CrateData data in level.Lanes[i].Crates)
+                lane.Add(MakeCrate(data), true);
+            lanes.Add(lane);
+        }
+    }
+
+    private Crate MakeCrate(CrateData data) =>
+        Crate.Create(data, cratePrefab, crateMaterial, coverMaterial, ingredientMaterial,
+            ingredientSize, level.MaxLaps, conveyor.FollowSpeed);
+
+    // ---------- Rule 1: the tap ----------
+
+    private void OnCrateTapped(Crate crate)
+    {
+        if (gameOver) return;
+        if (crate.Lane == null || crate.Lane.Front != crate) return; // only front crates react
+
+        if (conveyor.FreeSlots >= 1)
+        {
+            conveyor.Enqueue(crate.Release());
+            GameEvents.RaiseCrateReleased(crate);
+            crate.Lane.RemoveFront();
+        }
+        else
+        {
+            // Refused: nothing is lost, the crate just says "No room!".
+            crate.PlayReject();
+            GameEvents.RaiseCrateRejected(crate);
+        }
+    }
+
+    // ---------- Win ----------
+
+    private void OnBowlServed(Bowl bowl)
+    {
+        RefreshOrders();
+        if (gameOver || orders.Remaining > 0) return;
+        foreach (Bowl b in activeBowls)
+            if (!b.IsClosed) return;
+        Win();
+    }
+
+    private void RefreshOrders() => hud.SetOrders(orders.Remaining, orders.Preview(ordersPreview));
+
+    // ---------- Jam check (fail 1) ----------
+
+    private void Update()
+    {
+        if (gameOver) return;
+        timer += Time.deltaTime;
+        hud.SetTime(timer);
+
+        // Jammed = food is on the loop, nothing new can get on (food waiting, or no crate
+        // can be tapped), and nothing entered or left for a full lap (x maxLaps, because
+        // with Freshness food may still wilt and free a slot).
+        bool blocked = conveyor.Waiting > 0 || !AnyFrontTappable();
+        float jamTime = conveyor.LapTime * Mathf.Max(1, level.MaxLaps);
+        if (conveyor.OnLoop > 0 && blocked && conveyor.TimeSinceChange >= jamTime)
+            Lose(LoseReason.ConveyorFull, conveyor.IsFull ? "The conveyor is full" : "The conveyor is stuck");
+    }
+
+    private bool AnyFrontTappable()
+    {
+        if (conveyor.FreeSlots < 1) return false;
+        foreach (CrateLane lane in lanes)
+            if (lane.Front != null) return true;
+        return false;
+    }
+
+    // ---------- Freshness: replant + compost fail (fail 2) ----------
+
+    private void OnIngredientWilted(Ingredient item)
+    {
+        wiltedCount++;
+
+        // Put the lost food back as a 1-item crate at the back of the shortest lane,
+        // so the orders can still be completed (the level stays winnable).
+        CrateLane shortest = null;
+        foreach (CrateLane lane in lanes)
+            if (shortest == null || lane.CrateCount < shortest.CrateCount) shortest = lane;
+        if (shortest != null)
+            shortest.Add(MakeCrate(new CrateData(new List<IngredientType> { item.Type }, false)), false);
+    }
+
+    private void OnCompostChanged(int count, int limit)
+    {
+        if (!gameOver && count > limit)
+            Lose(LoseReason.CompostFull, "The compost pot overflowed");
+    }
+
+    // ---------- End of level ----------
+
+    private void Win()
+    {
+        EndLevel();
+        int stars = CalculateStars();
+        GameEvents.RaiseLevelWon(stars, timer);
+        hud.ShowWin(stars, timer, wiltedCount);
+    }
+
+    private void Lose(LoseReason reason, string message)
+    {
+        EndLevel();
+        GameEvents.RaiseLevelLost(reason);
+        hud.ShowLose(message);
+    }
+
+    private void EndLevel()
+    {
+        gameOver = true;
+        conveyor.Stop();
+        input.InputEnabled = false;
+    }
+
+    /// <summary>1 star for clearing, 2 if fast, 3 if very fast (and no wilts when the level asks).</summary>
+    private int CalculateStars()
+    {
+        int stars = 1;
+        if (timer <= level.TwoStarTime)
+        {
+            stars = 2;
+            if (timer <= level.ThreeStarTime && (!level.ThreeStarNeedsNoWilt || wiltedCount == 0))
+                stars = 3;
+        }
+        return stars;
+    }
+
+    /// <summary>Reloads the scene = a clean restart without leaving Play mode.</summary>
+    public void Restart() => SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+
+    public void NextLevel()
+    {
+        levelIndex = (levelIndex + 1) % Mathf.Max(1, database.Count);
+        Restart();
+    }
+}
