@@ -1,0 +1,19 @@
+# Unity text assets: let git normalise line endings
+* text=auto
+*.cs diff=csharp
+
+# Binary art/audio/fonts: never touch line endings
+*.fbx binary
+*.obj binary
+*.glb binary
+*.png binary
+*.jpg binary
+*.psd binary
+*.ogg binary
+*.wav binary
+*.mp3 binary
+*.ttf binary
+*.otf binary
+*.docx binary
+*.pdf binary
+*.zip binary
