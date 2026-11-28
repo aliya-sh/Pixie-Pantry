@@ -38,3 +38,6 @@ crashlytics-build.properties
 # OS junk
 .DS_Store
 Thumbs.db
+
+# Exported project zips
+/A_*_A*.zip
