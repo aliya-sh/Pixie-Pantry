@@ -1,13 +1,133 @@
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Placeholder so LoopConveyor compiles in step A3-2. It never accepts anything.
-/// The real Bowl script replaces this file in step A3-4.
+/// A recipe bowl on the counter. It wants one IngredientType at a time (its order).
+/// The conveyor asks TryAccept() when food passes; matching food hops in. When
+/// bowlSize pieces have LANDED, the bowl is served and takes the next order.
 /// </summary>
 public class Bowl : MonoBehaviour
 {
+    [Header("References")]
+    [Tooltip("The visible bowl (model or cylinder). It gets tinted and popped.")]
+    [SerializeField] private Transform body;
+    [Tooltip("Where food lands, just above the body.")]
+    [SerializeField] private Transform receivePoint;
+    [SerializeField] private TextMesh label;
+
+    [Header("Look")]
+    [Tooltip("Colour of a bowl with no orders left.")]
+    [SerializeField] private Color closedColor = new Color(0.55f, 0.55f, 0.55f);
+    [Tooltip("How strongly the bowl takes the colour of its order (0-1).")]
+    [SerializeField, Range(0f, 1f)] private float orderTint = 0.8f;
+    [Tooltip("Landed food sits in a ring of this radius.")]
+    [SerializeField, Min(0f)] private float ringRadius = 0.3f;
+    [SerializeField] private float landPop = 0.12f;
+    [SerializeField, Min(0.01f)] private float popTime = 0.2f;
+
+    [Header("Timing")]
+    [Tooltip("Pause after the last piece lands, so the player sees a full bowl.")]
+    [SerializeField, Min(0f)] private float serveDelay = 0.25f;
+
+    private OrderQueue orders;
+    private TintSet tint;
+    private Vector3 bodyBaseScale;
+    private bool serving;
+    private Coroutine popRoutine;
+    private readonly List<Ingredient> contents = new List<Ingredient>();
+
+    /// <summary>Where this bowl sits along the loop (set by GameplayManager).</summary>
     public float ServeDistance { get; set; }
-    public Transform ReceivePoint => transform;
-    public bool TryAccept(Ingredient item) => false;
-    public void Land(Ingredient item) { }
+    public Transform ReceivePoint => receivePoint;
+    public IngredientType Order { get; private set; }
+    public int Accepted { get; private set; } // counted when food starts its hop
+    public int Landed { get; private set; }   // counted when it arrives
+    public bool IsClosed { get; private set; }
+    /// <summary>Open = has an order and isn't in the middle of being served.</summary>
+    public bool IsOpen => !IsClosed && !serving;
+
+    /// <summary>Gives the bowl the shared order list and takes the first order.</summary>
+    public void Setup(OrderQueue orders)
+    {
+        this.orders = orders;
+        bodyBaseScale = body.localScale;
+        tint = new TintSet(body.gameObject);
+        TakeNextOrder();
+    }
+
+    private void TakeNextOrder()
+    {
+        Accepted = 0;
+        Landed = 0;
+        if (orders.TryNext(out IngredientType next))
+        {
+            Order = next;
+            IsClosed = false;
+            tint.LerpTo(next.Color, orderTint);
+        }
+        else
+        {
+            Order = null;
+            IsClosed = true;
+            tint.LerpTo(closedColor, 1f);
+        }
+        UpdateLabel();
+    }
+
+    /// <summary>
+    /// Called by the conveyor as food passes. Accepts only the same IngredientType
+    /// (reference compare of the assets), only while open and not yet full.
+    /// </summary>
+    public bool TryAccept(Ingredient item)
+    {
+        if (!IsOpen || item.Type != Order || Accepted >= orders.BowlSize) return false;
+
+        Accepted++;
+        GameEvents.RaiseIngredientServed(item, this);
+        if (Accepted >= orders.BowlSize)
+        {
+            serving = true; // closed to new food until it is served
+            StartCoroutine(ServeWhenLanded());
+        }
+        return true;
+    }
+
+    /// <summary>The hop has landed: keep the food in the bowl, arranged in a ring.</summary>
+    public void Land(Ingredient item)
+    {
+        if (item == null) return;
+        float angle = Landed * Mathf.PI * 2f / orders.BowlSize;
+        Landed++;
+        contents.Add(item);
+        item.transform.SetParent(transform, true);
+        item.transform.localPosition = receivePoint.localPosition +
+            new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * ringRadius;
+        UpdateLabel();
+
+        if (popRoutine != null) StopCoroutine(popRoutine);
+        popRoutine = StartCoroutine(Juice.Pop(body, bodyBaseScale, landPop, popTime));
+    }
+
+    private IEnumerator ServeWhenLanded()
+    {
+        // Wait for every piece to arrive, not just to be accepted (they are still flying).
+        yield return new WaitUntil(() => Landed >= orders.BowlSize);
+        yield return new WaitForSeconds(serveDelay);
+
+        foreach (Ingredient item in contents)
+            if (item != null) Destroy(item.gameObject);
+        contents.Clear();
+
+        TakeNextOrder();
+        serving = false;
+        // Raised LAST: the win check reads the bowls, so they must already show the new state.
+        GameEvents.RaiseBowlServed(this);
+    }
+
+    private void UpdateLabel()
+    {
+        if (label == null) return;
+        label.text = IsClosed ? "Done" : $"{Order.DisplayName}\n{Landed}/{orders.BowlSize}";
+    }
 }
