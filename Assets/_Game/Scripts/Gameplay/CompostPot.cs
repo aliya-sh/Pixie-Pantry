@@ -57,6 +57,6 @@ public class CompostPot : MonoBehaviour
 
     private void UpdateLabel()
     {
-        if (label != null) label.text = $"Compost\n{Count}/{limit}";
+        if (label != null) label.text = $"Compost\n<b>{Count}/{limit}</b>";
     }
 }

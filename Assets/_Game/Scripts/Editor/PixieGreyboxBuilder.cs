@@ -30,6 +30,7 @@ public static class PixieGreyboxBuilder
     private const string IngredientsDir = Root + "/Data/Ingredients";
     private const string LevelsDir = Root + "/Data/Levels";
     private const string MaterialsDir = Root + "/Materials";
+    private const string ArtDir = Root + "/Art";
     private const string ScenePath = Root + "/Scenes/Pantry.unity";
     private const string DatabasePath = LevelsDir + "/LevelDatabase.asset";
 
@@ -69,6 +70,18 @@ public static class PixieGreyboxBuilder
     private const float LabelCharacterSize = 0.05f;
     private const int LabelFontSize = 64;
     private static readonly Color LabelColor = new Color(0.2f, 0.16f, 0.3f);
+
+    // Queen Mirabel (inside the loop, left of the compost pot)
+    private static readonly Vector3 QueenPosition = new Vector3(-2.4f, 0f, 1.15f);
+    private const float QueenHeight = 1.2f;
+    private const string QueenIdleState = "Idle_A";
+    private const string QueenCheerState = "Interact"; // the rig has no Cheer clip
+    private const string QueenControllerPath = ArtDir + "/Mage/QueenMirabel.controller";
+
+    // Decoration: bottom corners (below the loop, above the buttons) and beside the shelf.
+    private const float DecorTreeX = 3.9f, DecorTreeZ = -4.1f, DecorTreeSize = 1.6f;
+    private const float DecorSmallX = 4.5f, DecorSmallZ = 5.2f;
+    private const float DecorPumpkinSize = 0.7f, DecorLanternSize = 1.0f;
 
     // UI
     private static readonly Vector2 ReferenceResolution = new Vector2(1080f, 1920f);
@@ -158,6 +171,19 @@ public static class PixieGreyboxBuilder
             Prop(so, "color").colorValue = color;
             Prop(so, "shape").enumValueIndex = Array.IndexOf(Enum.GetValues(typeof(PrimitiveType)), shape);
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // Art: fill an EMPTY model slot from a file named like the food ("lemon.fbx",
+        // "blueberry.glb"). A model chosen by hand in the Inspector is never replaced.
+        if (type.ModelPrefab == null)
+        {
+            GameObject model = FindModel(name);
+            if (model != null)
+            {
+                var so = new SerializedObject(type);
+                Prop(so, "modelPrefab").objectReferenceValue = model;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
         }
         return type;
     }
@@ -318,7 +344,7 @@ public static class PixieGreyboxBuilder
 
     private static void BuildWorld(LevelDatabase database, Materials mats)
     {
-        Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        Font font = FindArt<Font>("Fredoka-Medium") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
         // Camera + light
         Camera cam = BuildCamera();
@@ -372,9 +398,14 @@ public static class PixieGreyboxBuilder
         Wire(manager, "crateMaterial", mats.crate);
         Wire(manager, "coverMaterial", mats.leafCover);
         Wire(manager, "ingredientMaterial", mats.ingredient);
+        Wire(manager, "cratePrefab", FindModel("crate")); // empty = brown box
         Wire(hud, "manager", manager);
 
         BuildFeedback(systems.transform, cam, canvas, font, mats.particle);
+
+        // Art-only extras: each one is skipped if its files are missing.
+        BuildQueen();
+        BuildDecoration();
 
         Selection.activeGameObject = systems;
     }
@@ -468,13 +499,14 @@ public static class PixieGreyboxBuilder
         root.transform.position = position;
         Bowl bowl = root.AddComponent<Bowl>();
 
-        // Cylinder is 2 units tall, so Y scale h makes it 2h tall; lift it by h to sit on the ground.
-        GameObject body = Primitive(PrimitiveType.Cylinder, "Body", root.transform,
-            new Vector3(0f, BowlHeight, 0f), new Vector3(BowlWidth, BowlHeight, BowlWidth), mat, local: true);
+        // The bowl model fitted to the width, or a flat white cylinder.
+        // (A cylinder is 2 units tall, so Y scale h makes it 2h tall; lift it by h to sit on the ground.)
+        GameObject body = ModelOrPrimitive("bowl", root.transform, BowlWidth, PrimitiveType.Cylinder,
+            new Vector3(BowlWidth, BowlHeight, BowlWidth), mat);
 
         var receive = new GameObject("ReceivePoint").transform;
         receive.SetParent(root.transform, false);
-        receive.localPosition = new Vector3(0f, 2f * BowlHeight + ReceiveAbove, 0f);
+        receive.localPosition = new Vector3(0f, TopOf(body, root.transform) + ReceiveAbove, 0f);
 
         TextMesh label = Label(root.transform, BowlLabelPos, font);
 
@@ -490,12 +522,12 @@ public static class PixieGreyboxBuilder
         root.transform.position = CompostPosition;
         CompostPot pot = root.AddComponent<CompostPot>();
 
-        GameObject body = Primitive(PrimitiveType.Cylinder, "Body", root.transform,
-            new Vector3(0f, CompostHeight, 0f), new Vector3(CompostWidth, CompostHeight, CompostWidth), mat, local: true);
+        GameObject body = ModelOrPrimitive("pot_large", root.transform, CompostWidth, PrimitiveType.Cylinder,
+            new Vector3(CompostWidth, CompostHeight, CompostWidth), mat);
 
         var receive = new GameObject("ReceivePoint").transform;
         receive.SetParent(root.transform, false);
-        receive.localPosition = new Vector3(0f, 2f * CompostHeight + ReceiveAbove, 0f);
+        receive.localPosition = new Vector3(0f, TopOf(body, root.transform) + ReceiveAbove, 0f);
 
         TextMesh label = Label(root.transform, CompostLabelPos, font);
 
@@ -519,6 +551,7 @@ public static class PixieGreyboxBuilder
         tm.anchor = TextAnchor.MiddleCenter;
         tm.alignment = TextAlignment.Center;
         tm.color = LabelColor;
+        tm.richText = true; // lets the label use <b>bold</b> for the count
         go.GetComponent<MeshRenderer>().sharedMaterial = font.material; // TextMesh needs the font's material
         return tm;
     }
@@ -564,6 +597,139 @@ public static class PixieGreyboxBuilder
         Wire(feedback, "cameraTransform", cam.transform);
         Wire(feedback, "popLayer", canvas.GetComponent<RectTransform>());
         Wire(feedback, "font", font);
+
+        // Kenney interface sounds; a missing file leaves the slot empty -> generated tone.
+        Wire(feedback, "releaseClip", FindArt<AudioClip>("pluck_001"));
+        Wire(feedback, "chimeClip", FindArt<AudioClip>("confirmation_001"));
+        Wire(feedback, "rejectClip", FindArt<AudioClip>("error_004"));
+        Wire(feedback, "wiltClip", FindArt<AudioClip>("drop_003"));
+        Wire(feedback, "winClip", FindArt<AudioClip>("confirmation_004"));
+        Wire(feedback, "loseClip", FindArt<AudioClip>("error_006"));
+    }
+
+    // ---------- Art (A3-8) ----------
+
+    private static readonly string[] ModelExtensions = { ".fbx", ".obj", ".glb", ".gltf", ".prefab" };
+
+    /// <summary>
+    /// Finds an asset under Assets/_Game/Art by file name (case-insensitive), e.g. "Lemon"
+    /// finds Food/lemon.fbx. Returns null if there is none, so the greybox is used.
+    /// </summary>
+    private static T FindArt<T>(string fileName, params string[] extensions) where T : Object
+    {
+        if (!AssetDatabase.IsValidFolder(ArtDir)) return null;
+        foreach (string guid in AssetDatabase.FindAssets(fileName, new[] { ArtDir }))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            if (!Path.GetFileNameWithoutExtension(path).Equals(fileName, StringComparison.OrdinalIgnoreCase)) continue;
+            if (extensions.Length > 0 && !extensions.Contains(Path.GetExtension(path).ToLowerInvariant())) continue;
+            T asset = AssetDatabase.LoadAssetAtPath<T>(path);
+            if (asset != null) return asset;
+        }
+        return null;
+    }
+
+    private static GameObject FindModel(string fileName) => FindArt<GameObject>(fileName, ModelExtensions);
+
+    /// <summary>The named model fitted to 'size' wide and sitting on the ground, or a primitive if it's missing.</summary>
+    private static GameObject ModelOrPrimitive(string modelName, Transform parent, float size,
+        PrimitiveType fallback, Vector3 fallbackScale, Material fallbackMat)
+    {
+        GameObject model = FindModel(modelName);
+        if (model != null)
+        {
+            GameObject body = ModelFit.Spawn(model, parent, size, true, Vector3.zero, true);
+            body.name = "Body";
+            return body;
+        }
+        return Primitive(fallback, "Body", parent, new Vector3(0f, fallbackScale.y, 0f), fallbackScale, fallbackMat, local: true);
+    }
+
+    /// <summary>Height of the top of 'body' above 'root' (from the renderers' bounds).</summary>
+    private static float TopOf(GameObject body, Transform root) =>
+        ModelFit.TryGetBounds(body, out Bounds b) ? b.max.y - root.position.y : 0f;
+
+    /// <summary>
+    /// Queen Mirabel: the KayKit Mage inside the loop, with an Animator Controller holding
+    /// Idle_A (default) and Interact (win). No Mage file = no queen; no clips = she stands still.
+    /// </summary>
+    private static void BuildQueen()
+    {
+        GameObject mage = AssetDatabase.LoadAssetAtPath<GameObject>(PixieArtImporter.MagePath);
+        if (mage == null) return;
+
+        var root = new GameObject("Queen Mirabel");
+        root.transform.position = QueenPosition;
+        // Rotated 180 degrees so she faces the camera; fitted by her tallest side (her height).
+        GameObject model = ModelFit.Spawn(mage, root.transform, QueenHeight, true, new Vector3(0f, 180f, 0f), false);
+
+        Animator animator = model.GetComponentInChildren<Animator>();
+        if (animator == null) animator = model.AddComponent<Animator>();
+        animator.applyRootMotion = false; // stay on the spot
+        animator.runtimeAnimatorController = BuildQueenController();
+
+        QueenMirabel queen = root.AddComponent<QueenMirabel>();
+        Wire(queen, "animator", animator);
+    }
+
+    private static UnityEditor.Animations.AnimatorController BuildQueenController()
+    {
+        EnsureMageAnimations();
+        AnimationClip[] clips = AssetDatabase.LoadAllAssetsAtPath(PixieArtImporter.AnimationsPath)
+            .OfType<AnimationClip>()
+            .Where(c => !c.name.StartsWith("__preview__"))
+            .ToArray();
+        AnimationClip idle = clips.FirstOrDefault(c => c.name == QueenIdleState);
+        AnimationClip cheer = clips.FirstOrDefault(c => c.name == QueenCheerState);
+        if (idle == null)
+        {
+            Debug.LogWarning("Builder: no Idle_A clip found in Rig_Medium_General.fbx, so Queen Mirabel stays still.");
+            return null;
+        }
+        if (cheer == null)
+            Debug.LogWarning("Builder: no Interact clip found, so Queen Mirabel will only jump when you win (no cheer animation).");
+
+        // Made fresh each build so it always matches the current clips.
+        AssetDatabase.DeleteAsset(QueenControllerPath);
+        var controller = UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(QueenControllerPath);
+        UnityEditor.Animations.AnimatorStateMachine sm = controller.layers[0].stateMachine;
+        UnityEditor.Animations.AnimatorState idleState = sm.AddState(QueenIdleState);
+        idleState.motion = idle;
+        sm.defaultState = idleState;
+        if (cheer != null) sm.AddState(QueenCheerState).motion = cheer;
+        return controller;
+    }
+
+    /// <summary>
+    /// The animations file copies the Mage's avatar. If the animations were imported before the
+    /// Mage (first import), the copy was skipped; importing again now fixes that.
+    /// </summary>
+    private static void EnsureMageAnimations()
+    {
+        if (AssetImporter.GetAtPath(PixieArtImporter.AnimationsPath) is ModelImporter importer &&
+            importer.sourceAvatar == null)
+            AssetDatabase.ImportAsset(PixieArtImporter.AnimationsPath, ImportAssetOptions.ForceUpdate);
+    }
+
+    /// <summary>Trees and pumpkins/lanterns in the empty corners, away from the loop, crates and HUD.</summary>
+    private static void BuildDecoration()
+    {
+        var root = new GameObject("Decoration");
+        Decorate(root.transform, "tree_single_A", new Vector3(-DecorTreeX, 0f, DecorTreeZ), DecorTreeSize, 20f);
+        Decorate(root.transform, "tree_single_B", new Vector3(DecorTreeX, 0f, DecorTreeZ), DecorTreeSize, -35f);
+        Decorate(root.transform, "pumpkin_orange", new Vector3(-DecorSmallX, 0f, DecorSmallZ), DecorPumpkinSize, 160f);
+        Decorate(root.transform, "lantern_standing", new Vector3(DecorSmallX, 0f, DecorSmallZ), DecorLanternSize, 180f);
+        if (root.transform.childCount == 0) Object.DestroyImmediate(root);
+    }
+
+    private static void Decorate(Transform parent, string modelName, Vector3 position, float size, float turnY)
+    {
+        GameObject model = FindModel(modelName);
+        if (model == null) return;
+        var spot = new GameObject(modelName);
+        spot.transform.SetParent(parent, false);
+        spot.transform.position = position;
+        ModelFit.Spawn(model, spot.transform, size, true, new Vector3(0f, turnY, 0f), false);
     }
 
     /// <summary>A particle system that only emits when GameFeedback calls Emit().</summary>

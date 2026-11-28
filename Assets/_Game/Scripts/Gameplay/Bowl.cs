@@ -128,6 +128,7 @@ public class Bowl : MonoBehaviour
     private void UpdateLabel()
     {
         if (label == null) return;
-        label.text = IsClosed ? "Done" : $"{Order.DisplayName}\n{Landed}/{orders.BowlSize}";
+        // Rich text: the count is bold because it's what the player checks most.
+        label.text = IsClosed ? "<b>Done</b>" : $"{Order.DisplayName}\n<b>{Landed}/{orders.BowlSize}</b>";
     }
 }

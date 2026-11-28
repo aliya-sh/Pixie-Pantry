@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -47,6 +48,10 @@ public class GameplayManager : MonoBehaviour
     [Header("HUD")]
     [Tooltip("How many upcoming orders the HUD lists.")]
     [SerializeField, Min(0)] private int ordersPreview = 2;
+    [Tooltip("Seconds between winning and the result screen (time to see the queen cheer).")]
+    [SerializeField, Min(0f)] private float winScreenDelay = 1.6f;
+    [Tooltip("Seconds between losing and the result screen (time to see the shake).")]
+    [SerializeField, Min(0f)] private float loseScreenDelay = 1.0f;
 
     // Survives the scene reload, so Restart replays the same level and Next moves on.
     // -1 means "not chosen yet": use startLevelIndex.
@@ -237,14 +242,24 @@ public class GameplayManager : MonoBehaviour
         EndLevel();
         int stars = CalculateStars();
         GameEvents.RaiseLevelWon(stars, timer);
-        hud.ShowWin(stars, timer, wiltedCount);
+        // Wait a moment before covering the board, so the player sees the last bowl's
+        // burst and Queen Mirabel cheering.
+        float finalTime = timer;
+        int wilted = wiltedCount;
+        StartCoroutine(AfterDelay(winScreenDelay, () => hud.ShowWin(stars, finalTime, wilted)));
     }
 
     private void Lose(LoseReason reason, string message)
     {
         EndLevel();
         GameEvents.RaiseLevelLost(reason);
-        hud.ShowLose(message);
+        StartCoroutine(AfterDelay(loseScreenDelay, () => hud.ShowLose(reason, message)));
+    }
+
+    private static IEnumerator AfterDelay(float seconds, System.Action action)
+    {
+        yield return new WaitForSeconds(seconds);
+        action();
     }
 
     private void EndLevel()

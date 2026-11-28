@@ -15,6 +15,6 @@ MonoBehaviour:
   displayName: Lemon
   color: {r: 0.97, g: 0.8, b: 0.2, a: 1}
   shape: 1
-  modelPrefab: {fileID: 0}
+  modelPrefab: {fileID: 919132149155446097, guid: 0ef349e72d267ab43b1bc5fadbc2e874, type: 3}
   modelScale: 1.25
   modelRotation: {x: 0, y: 0, z: 0}

@@ -15,6 +15,6 @@ MonoBehaviour:
   displayName: Blueberry
   color: {r: 0.29, g: 0.56, b: 0.91, a: 1}
   shape: 0
-  modelPrefab: {fileID: 0}
+  modelPrefab: {fileID: 9099617896368840451, guid: 5a5f3cc172e13e64d916646a5e4b4232, type: 3}
   modelScale: 1.25
   modelRotation: {x: 0, y: 0, z: 0}
