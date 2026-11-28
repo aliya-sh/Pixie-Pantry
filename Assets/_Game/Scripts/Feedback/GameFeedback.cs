@@ -1,0 +1,231 @@
+using System.Collections;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// All the "juice": sounds, particles, camera shake and number pops. It only LISTENS to
+/// GameEvents, so the gameplay code never needs to know any of this exists.
+/// Feedback types used: sound, particles, camera shake, number pops (4 of the 3 needed).
+/// </summary>
+[RequireComponent(typeof(AudioSource))]
+public class GameFeedback : MonoBehaviour
+{
+    [Header("Sound clips (empty = generated tone)")]
+    [SerializeField] private AudioClip releaseClip;
+    [SerializeField] private AudioClip chimeClip;
+    [SerializeField] private AudioClip rejectClip;
+    [SerializeField] private AudioClip wiltClip;
+    [SerializeField] private AudioClip winClip;
+    [SerializeField] private AudioClip loseClip;
+
+    [Header("Fallback tones")]
+    [SerializeField] private GeneratedTone releaseTone = new GeneratedTone(520f, 780f, 0.12f, 18f, 0.4f);
+    [SerializeField] private GeneratedTone chimeTone = new GeneratedTone(880f, 1320f, 0.25f, 10f, 0.4f);
+    [SerializeField] private GeneratedTone rejectTone = new GeneratedTone(220f, 150f, 0.2f, 8f, 0.5f);
+    [SerializeField] private GeneratedTone wiltTone = new GeneratedTone(400f, 200f, 0.3f, 6f, 0.45f);
+    [SerializeField] private GeneratedTone winTone = new GeneratedTone(660f, 1320f, 0.6f, 3f, 0.45f);
+    [SerializeField] private GeneratedTone loseTone = new GeneratedTone(330f, 110f, 0.6f, 3f, 0.5f);
+
+    [Header("Music (optional)")]
+    [SerializeField] private AudioClip musicClip;
+    [SerializeField, Range(0f, 1f)] private float musicVolume = 0.35f;
+
+    [Header("Serve streak")]
+    [Tooltip("Serves closer together than this count as a streak.")]
+    [SerializeField, Min(0f)] private float streakWindow = 2f;
+    [Tooltip("Highest number of semitones the chime climbs.")]
+    [SerializeField, Min(0)] private int maxStreak = 6;
+
+    [Header("Particles")]
+    [SerializeField] private ParticleSystem serveBurst;
+    [SerializeField] private ParticleSystem wiltPuff;
+    [SerializeField, Min(0)] private int serveBurstCount = 24;
+    [SerializeField, Min(0)] private int wiltPuffCount = 14;
+    [SerializeField] private Color serveColor = Color.white;
+    [SerializeField] private Color wiltColor = new Color(0.45f, 0.33f, 0.22f);
+
+    [Header("Camera shake (X and Z, because the camera looks down)")]
+    [SerializeField] private Transform cameraTransform;
+    [SerializeField, Min(0f)] private float rejectShake = 0.12f;
+    [SerializeField, Min(0f)] private float loseShake = 0.35f;
+    [SerializeField, Min(0.01f)] private float rejectShakeTime = 0.2f;
+    [SerializeField, Min(0.01f)] private float loseShakeTime = 0.45f;
+
+    [Header("Number pops")]
+    [Tooltip("The Canvas RectTransform the pop texts are created in.")]
+    [SerializeField] private RectTransform popLayer;
+    [SerializeField] private Font font;
+    [SerializeField, Min(1)] private int popSize = 56;
+    [SerializeField] private float popRise = 120f;
+    [SerializeField, Min(0.05f)] private float popTime = 0.7f;
+    [SerializeField] private Color servedColor = new Color(1f, 0.95f, 0.6f);
+    [SerializeField] private Color noRoomColor = new Color(1f, 0.45f, 0.45f);
+    [SerializeField] private Color wiltedTextColor = new Color(0.85f, 0.7f, 0.55f);
+    [SerializeField] private Color outlineColor = new Color(0.17f, 0.14f, 0.31f);
+    [SerializeField] private Vector2 outlineSize = new Vector2(3f, -3f);
+
+    private AudioSource sfx;       // one-shots at normal pitch
+    private AudioSource chime;     // its own source, because its pitch changes with the streak
+    private Camera cam;
+    private Vector3 cameraBasePos;
+    private Coroutine shakeRoutine;
+    private int serveStreak;
+    private float lastServeTime = -999f;
+    private int bowlCombo;
+    private float lastBowlTime = -999f;
+
+    private void Awake()
+    {
+        sfx = GetComponent<AudioSource>();
+        sfx.playOnAwake = false;
+        chime = gameObject.AddComponent<AudioSource>();
+        chime.playOnAwake = false;
+
+        // Any empty clip slot gets a generated tone, so every event still makes a sound.
+        if (releaseClip == null) releaseClip = releaseTone.Build("Release Tone");
+        if (chimeClip == null) chimeClip = chimeTone.Build("Chime Tone");
+        if (rejectClip == null) rejectClip = rejectTone.Build("Reject Tone");
+        if (wiltClip == null) wiltClip = wiltTone.Build("Wilt Tone");
+        if (winClip == null) winClip = winTone.Build("Win Tone");
+        if (loseClip == null) loseClip = loseTone.Build("Lose Tone");
+
+        if (musicClip != null)
+        {
+            AudioSource music = gameObject.AddComponent<AudioSource>();
+            music.clip = musicClip;
+            music.loop = true;
+            music.volume = musicVolume;
+            music.Play();
+        }
+
+        cam = Camera.main;
+        if (cameraTransform == null && cam != null) cameraTransform = cam.transform;
+        if (cameraTransform != null) cameraBasePos = cameraTransform.localPosition;
+        if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+    }
+
+    private void OnEnable()
+    {
+        GameEvents.CrateReleased += OnCrateReleased;
+        GameEvents.CrateRejected += OnCrateRejected;
+        GameEvents.IngredientServed += OnIngredientServed;
+        GameEvents.BowlServed += OnBowlServed;
+        GameEvents.IngredientWilted += OnIngredientWilted;
+        GameEvents.LevelWon += OnLevelWon;
+        GameEvents.LevelLost += OnLevelLost;
+    }
+
+    private void OnDisable()
+    {
+        GameEvents.CrateReleased -= OnCrateReleased;
+        GameEvents.CrateRejected -= OnCrateRejected;
+        GameEvents.IngredientServed -= OnIngredientServed;
+        GameEvents.BowlServed -= OnBowlServed;
+        GameEvents.IngredientWilted -= OnIngredientWilted;
+        GameEvents.LevelWon -= OnLevelWon;
+        GameEvents.LevelLost -= OnLevelLost;
+    }
+
+    // ---------- Event reactions ----------
+
+    private void OnCrateReleased(Crate crate) => sfx.PlayOneShot(releaseClip);
+
+    private void OnCrateRejected(Crate crate)
+    {
+        sfx.PlayOneShot(rejectClip);
+        Shake(rejectShake, rejectShakeTime);
+        Pop("No room!", crate.transform.position, noRoomColor);
+    }
+
+    private void OnIngredientServed(Ingredient item, Bowl bowl)
+    {
+        // Quick serves raise the chime one semitone each: pitch = 2^(n/12).
+        serveStreak = Time.time - lastServeTime <= streakWindow ? Mathf.Min(serveStreak + 1, maxStreak) : 0;
+        lastServeTime = Time.time;
+        chime.pitch = Mathf.Pow(2f, serveStreak / 12f);
+        chime.PlayOneShot(chimeClip);
+    }
+
+    private void OnBowlServed(Bowl bowl)
+    {
+        bowlCombo = Time.time - lastBowlTime <= streakWindow ? bowlCombo + 1 : 1;
+        lastBowlTime = Time.time;
+        Emit(serveBurst, bowl.ReceivePoint.position, serveBurstCount, serveColor);
+        Pop(bowlCombo > 1 ? $"Served! x{bowlCombo}" : "Served!", bowl.transform.position, servedColor);
+    }
+
+    private void OnIngredientWilted(Ingredient item)
+    {
+        sfx.PlayOneShot(wiltClip);
+        Emit(wiltPuff, item.transform.position, wiltPuffCount, wiltColor);
+        Pop("Wilted!", item.transform.position, wiltedTextColor);
+    }
+
+    private void OnLevelWon(int stars, float time) => sfx.PlayOneShot(winClip);
+
+    private void OnLevelLost(LoseReason reason)
+    {
+        sfx.PlayOneShot(loseClip);
+        Shake(loseShake, loseShakeTime);
+    }
+
+    // ---------- Helpers ----------
+
+    private void Shake(float amount, float time)
+    {
+        if (cameraTransform == null) return;
+        if (shakeRoutine != null) StopCoroutine(shakeRoutine);
+        // Always back to the saved start position, so shakes never drift the camera.
+        shakeRoutine = StartCoroutine(Juice.Shake(cameraTransform, cameraBasePos, amount, time));
+    }
+
+    private static void Emit(ParticleSystem ps, Vector3 position, int count, Color color)
+    {
+        if (ps == null) return;
+        // Emit() spawns particles right now at this spot, without moving the system.
+        var p = new ParticleSystem.EmitParams
+        {
+            position = position,
+            applyShapeToPosition = true,
+            startColor = color
+        };
+        ps.Emit(p, count);
+    }
+
+    /// <summary>A floating word above a world position that rises and fades out.</summary>
+    private void Pop(string message, Vector3 worldPos, Color color)
+    {
+        if (popLayer == null || cam == null) return;
+
+        // World -> screen -> canvas position (null camera because the canvas is Overlay).
+        Vector2 screen = cam.WorldToScreenPoint(worldPos);
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(popLayer, screen, null, out Vector2 local);
+
+        Text text = UIBuilder.CreateText("Pop", popLayer, font, popSize, color, TextAnchor.MiddleCenter);
+        text.fontStyle = FontStyle.Bold;
+        text.text = message;
+        text.rectTransform.sizeDelta = new Vector2(600f, 100f);
+        text.rectTransform.anchoredPosition = local;
+        Outline outline = text.gameObject.AddComponent<Outline>();
+        outline.effectColor = outlineColor;
+        outline.effectDistance = outlineSize;
+
+        StartCoroutine(RiseAndFade(text));
+    }
+
+    private IEnumerator RiseAndFade(Text text)
+    {
+        Vector2 start = text.rectTransform.anchoredPosition;
+        Color c = text.color;
+        for (float t = 0f; t < popTime; t += Time.deltaTime)
+        {
+            if (text == null) yield break;
+            float k = t / popTime;
+            text.rectTransform.anchoredPosition = start + Vector2.up * (popRise * k);
+            c.a = 1f - k * k; // stays readable at first, then fades quickly
+            text.color = c;
+            yield return null;
+        }
+        if (text != null) Destroy(text.gameObject);
+    }
+}
