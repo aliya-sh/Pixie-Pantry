@@ -1,0 +1,654 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem.UI;
+#endif
+using Object = UnityEngine.Object;
+
+/// <summary>
+/// Menu "Pixie Pantry > Build Scene". Builds the whole game in one click: data assets
+/// (ingredients, 3 levels, database), materials, and the Pantry scene with every object
+/// created and every reference wired. This replaces dragging things around by hand,
+/// so the scene can be rebuilt exactly the same way at any time.
+///
+/// Editor-only (it lives in an "Editor" folder, so it is never part of a game build).
+/// Existing data assets and materials are KEPT, so tuning done in the Inspector survives.
+/// </summary>
+public static class PixieGreyboxBuilder
+{
+    // ---------- Paths ----------
+    private const string Root = "Assets/_Game";
+    private const string IngredientsDir = Root + "/Data/Ingredients";
+    private const string LevelsDir = Root + "/Data/Levels";
+    private const string MaterialsDir = Root + "/Materials";
+    private const string ScenePath = Root + "/Scenes/Pantry.unity";
+    private const string DatabasePath = LevelsDir + "/LevelDatabase.asset";
+
+    // ---------- Board layout (world units) ----------
+    private static readonly Vector3 BoardCentre = new Vector3(0f, 0f, 2.2f);
+    private static readonly Vector3 CameraRotation = new Vector3(60f, 0f, 0f);
+    private const float CameraDistance = 30f;
+    private const float CameraSize = 9f;
+    private static readonly Color CameraBackground = new Color(0.80f, 0.74f, 0.93f);
+    private static readonly Vector3 LightRotation = new Vector3(50f, -30f, 0f);
+    private const float LightIntensity = 1.2f;
+    private static readonly Color AmbientColor = new Color(0.72f, 0.69f, 0.80f);
+
+    private static readonly Vector3 GroundPosition = new Vector3(0f, -0.05f, 2.2f);
+    private static readonly Vector3 GroundScale = new Vector3(1.4f, 1f, 1.8f);
+
+    private const float BeltWidth = 0.9f;
+    private const float BeltLift = 0.02f;
+    private const int BeltCornerSteps = 16; // smooth look; the gameplay path uses 5
+    private static readonly Vector3 GateMarkerScale = new Vector3(0.2f, 0.06f, 1.0f);
+
+    private static readonly float[] BowlX = { -2.4f, 0f, 2.4f };
+    private const float BowlZ = -0.9f;
+    private const float BowlWidth = 1.3f;
+    private const float BowlHeight = 0.12f;          // cylinder Y scale (cylinder is 2 units tall)
+    private const float ReceiveAbove = 0.18f;         // receive point above the bowl's top
+    private static readonly Vector3 BowlLabelPos = new Vector3(0f, 0.6f, -0.95f);
+
+    private static readonly Vector3 CompostPosition = new Vector3(0f, 0f, 1.15f);
+    private const float CompostWidth = 0.9f;
+    private const float CompostHeight = 0.3f;
+    private static readonly Vector3 CompostLabelPos = new Vector3(1.2f, 0.6f, 0f);
+
+    private static readonly Vector3 ShelfPosition = new Vector3(0f, 0f, 4.2f);
+
+    // TextMesh labels: 0.05 keeps them small (0.11 made them as big as the bowls).
+    private const float LabelCharacterSize = 0.05f;
+    private const int LabelFontSize = 64;
+    private static readonly Color LabelColor = new Color(0.2f, 0.16f, 0.3f);
+
+    // UI
+    private static readonly Vector2 ReferenceResolution = new Vector2(1080f, 1920f);
+    private const float MatchWidthOrHeight = 0.5f;
+
+    // ---------- Menu ----------
+
+    [MenuItem("Pixie Pantry/Build Scene")]
+    public static void BuildScene()
+    {
+        // Don't throw away unsaved work in the open scene without asking.
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+
+        // Open the new empty scene FIRST. NewScene unloads assets that nothing references;
+        // when it ran after the data was made, it unloaded the LevelDatabase, so the
+        // GameplayManager got an empty reference ("no level found"). Real bug, fixed here.
+        Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+        EnsureFolders();
+        Dictionary<char, IngredientType> food = BuildIngredients();
+        BuildLevels(food);
+        Materials mats = BuildMaterials();
+        AssetDatabase.SaveAssets();
+
+        // Load it again from disk as an extra safety net, and stop loudly if it is missing.
+        LevelDatabase database = AssetDatabase.LoadAssetAtPath<LevelDatabase>(DatabasePath);
+        if (database == null)
+        {
+            Debug.LogError("Builder: could not load " + DatabasePath);
+            return;
+        }
+        BuildWorld(database, mats);
+
+        EditorSceneManager.SaveScene(scene, ScenePath);
+        AddSceneToBuildSettings(ScenePath);
+        AssetDatabase.SaveAssets();
+        Debug.Log("Pixie Pantry: scene built and saved to " + ScenePath +
+                  ". Set the Game view to 1080x1920 and press Play.");
+    }
+
+    // ---------- Folders ----------
+
+    private static void EnsureFolders()
+    {
+        foreach (string dir in new[] { IngredientsDir, LevelsDir, MaterialsDir, Root + "/Scenes", Root + "/Art" })
+        {
+            if (AssetDatabase.IsValidFolder(dir)) continue;
+            Directory.CreateDirectory(dir);
+        }
+        AssetDatabase.Refresh();
+    }
+
+    // ---------- Data assets ----------
+
+    /// <summary>Loads an asset if it exists, otherwise creates it. 'created' tells the caller to fill it.</summary>
+    private static T LoadOrCreate<T>(string path, out bool created) where T : ScriptableObject
+    {
+        T asset = AssetDatabase.LoadAssetAtPath<T>(path);
+        created = asset == null;
+        if (created)
+        {
+            asset = ScriptableObject.CreateInstance<T>();
+            AssetDatabase.CreateAsset(asset, path);
+        }
+        return asset;
+    }
+
+    private static Dictionary<char, IngredientType> BuildIngredients()
+    {
+        return new Dictionary<char, IngredientType>
+        {
+            { 'S', Ingredient("Strawberry", new Color(0.91f, 0.31f, 0.36f), PrimitiveType.Cube) },
+            { 'B', Ingredient("Blueberry", new Color(0.29f, 0.56f, 0.91f), PrimitiveType.Sphere) },
+            { 'L', Ingredient("Lemon", new Color(0.97f, 0.80f, 0.20f), PrimitiveType.Capsule) },
+            { 'P', Ingredient("Pear", new Color(0.49f, 0.76f, 0.42f), PrimitiveType.Cylinder) },
+            { 'M', Ingredient("Mushroom", new Color(0.66f, 0.45f, 0.43f), PrimitiveType.Cube) }, // used from A4
+        };
+    }
+
+    private static IngredientType Ingredient(string name, Color color, PrimitiveType shape)
+    {
+        IngredientType type = LoadOrCreate<IngredientType>($"{IngredientsDir}/{name}.asset", out bool created);
+        if (created)
+        {
+            var so = new SerializedObject(type);
+            Prop(so, "displayName").stringValue = name;
+            Prop(so, "color").colorValue = color;
+            Prop(so, "shape").enumValueIndex = Array.IndexOf(Enum.GetValues(typeof(PrimitiveType)), shape);
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+        return type;
+    }
+
+    private static LevelDatabase BuildLevels(Dictionary<char, IngredientType> f)
+    {
+        var levels = new List<PuzzleLevel>
+        {
+            Level("Level1_DewdropBreakfast", f, "Dewdrop Breakfast",
+                "Tap a crate! Its food rides the ribbon and hops into the matching bowl.",
+                loopSlots: 12, beltSpeed: 3f, openBowls: 3, bowlSize: 6, orders: "SBL",
+                maxLaps: 0, compostLimit: 3, two: 60f, three: 45f, noWilt: false,
+                "SSS,SBL", "BBB,SBL", "LLL,SBL"),
+
+            Level("Level2_HoneyHollow", f, "Honey Hollow",
+                "Only two bowls are open. Release what the bowls need first, or the loop fills up!",
+                loopSlots: 9, beltSpeed: 3f, openBowls: 2, bowlSize: 3, orders: "SSBBLLPP",
+                maxLaps: 0, compostLimit: 3, two: 90f, three: 75f, noWilt: false,
+                "SSS,BBB,LLP", "SSB,BBP*,LPP", "SLP,LLP*"),
+
+            Level("Level3_WiltingGarden", f, "Wilting Garden",
+                "New: Freshness! Food wilts after 3 laps and drops in the compost. 4 wilts = fail.",
+                loopSlots: 10, beltSpeed: 3f, openBowls: 3, bowlSize: 3, orders: "SSBBLLPP",
+                maxLaps: 3, compostLimit: 3, two: 120f, three: 100f, noWilt: true,
+                "SSS,PPL,BB", "BBL,SPP*,LBS", "LLP,SBLP"),
+        };
+
+        LevelDatabase db = LoadOrCreate<LevelDatabase>(DatabasePath, out _);
+        var so = new SerializedObject(db);
+        SerializedProperty list = Prop(so, "levels");
+        if (list.arraySize == 0) // keep an existing order if Aliya changed it
+        {
+            list.arraySize = levels.Count;
+            for (int i = 0; i < levels.Count; i++)
+                list.GetArrayElementAtIndex(i).objectReferenceValue = levels[i];
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+        return db;
+    }
+
+    /// <summary>
+    /// Creates one level (only if it doesn't exist yet). Lanes are written as text:
+    /// "SSS,BBP*" = a crate of 3 strawberries, then a leaf-covered crate of B, B, P.
+    /// </summary>
+    private static PuzzleLevel Level(string file, Dictionary<char, IngredientType> f, string title, string hint,
+        int loopSlots, float beltSpeed, int openBowls, int bowlSize, string orders,
+        int maxLaps, int compostLimit, float two, float three, bool noWilt, params string[] lanes)
+    {
+        PuzzleLevel level = LoadOrCreate<PuzzleLevel>($"{LevelsDir}/{file}.asset", out bool created);
+        if (!created) return level; // keep Inspector tuning
+
+        var laneData = new List<LaneData>();
+        foreach (string lane in lanes)
+        {
+            var crates = new List<CrateData>();
+            foreach (string crate in lane.Split(','))
+            {
+                bool covered = crate.EndsWith("*");
+                List<IngredientType> items = crate.TrimEnd('*').Select(c => f[c]).ToList();
+                crates.Add(new CrateData(items, covered));
+            }
+            laneData.Add(new LaneData(crates));
+        }
+
+        level.Configure(title, hint, loopSlots, beltSpeed, openBowls, bowlSize,
+            orders.Select(c => f[c]).ToList(), laneData, maxLaps, compostLimit, two, three, noWilt);
+        EditorUtility.SetDirty(level);
+
+        if (!level.Validate(out string msg))
+            Debug.LogError($"Builder: {title} is not winnable:\n{msg}", level);
+        return level;
+    }
+
+    // ---------- Materials ----------
+
+    private class Materials
+    {
+        public Material ground, gate, crate, leafCover, bowl, compost, ingredient, belt, particle;
+    }
+
+    private static Materials BuildMaterials()
+    {
+        const string lit = "Universal Render Pipeline/Lit";
+        const string unlit = "Universal Render Pipeline/Unlit";
+        const string particles = "Universal Render Pipeline/Particles/Unlit";
+        return new Materials
+        {
+            ground = Mat("Ground", new Color(0.93f, 0.90f, 0.99f), lit, "Standard"),
+            gate = Mat("Gate", new Color(0.56f, 0.84f, 0.71f), lit, "Standard"),
+            crate = Mat("Crate", new Color(0.77f, 0.55f, 0.31f), lit, "Standard"),
+            leafCover = Mat("LeafCover", new Color(0.36f, 0.64f, 0.35f), lit, "Standard"),
+            bowl = Mat("Bowl", Color.white, lit, "Standard"),
+            compost = Mat("Compost", new Color(0.55f, 0.35f, 0.24f), lit, "Standard"),
+            ingredient = Mat("Ingredient", Color.white, lit, "Standard"),
+            belt = TwoSided(Mat("Belt", new Color(0.97f, 0.63f, 0.77f), unlit, "Unlit/Color")),
+            particle = ParticleMat("Particle", particles),
+        };
+    }
+
+    /// <summary>Loads Materials/name.mat or creates it with the first shader that exists.</summary>
+    private static Material Mat(string name, Color color, params string[] shaderNames)
+    {
+        string path = $"{MaterialsDir}/{name}.mat";
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat != null) return mat;
+
+        Shader shader = shaderNames.Select(Shader.Find).FirstOrDefault(s => s != null);
+        mat = new Material(shader) { name = name };
+        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+        if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
+        AssetDatabase.CreateAsset(mat, path);
+        return mat;
+    }
+
+    /// <summary>
+    /// Draws both faces (Cull Off), so the flat belt is visible whichever way its
+    /// triangles face. Applied every build, so the existing Belt.mat gets it too.
+    /// </summary>
+    private static Material TwoSided(Material mat)
+    {
+        if (mat.HasProperty("_Cull"))
+        {
+            mat.SetFloat("_Cull", (float)CullMode.Off);
+            EditorUtility.SetDirty(mat);
+        }
+        return mat;
+    }
+
+    /// <summary>Soft round transparent particles (URP Particles/Unlit set to Transparent).</summary>
+    private static Material ParticleMat(string name, string shaderName)
+    {
+        string path = $"{MaterialsDir}/{name}.mat";
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat != null) return mat;
+
+        Shader shader = Shader.Find(shaderName) ?? Shader.Find("Sprites/Default");
+        mat = new Material(shader) { name = name };
+        Texture2D dot = AssetDatabase.GetBuiltinExtraResource<Texture2D>("Default-Particle.psd");
+        if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", dot);
+        if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", dot);
+        if (mat.HasProperty("_Surface"))
+        {
+            // URP's "Surface Type: Transparent, Blend: Alpha", set by hand because no Inspector runs.
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 0f);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            mat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            mat.SetFloat("_ZWrite", 0f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)RenderQueue.Transparent;
+        }
+        AssetDatabase.CreateAsset(mat, path);
+        return mat;
+    }
+
+    // ---------- Scene ----------
+
+    private static void BuildWorld(LevelDatabase database, Materials mats)
+    {
+        Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+        // Camera + light
+        Camera cam = BuildCamera();
+        BuildLight();
+        RenderSettings.ambientMode = AmbientMode.Flat;
+        RenderSettings.ambientLight = AmbientColor;
+
+        // Ground
+        Primitive(PrimitiveType.Plane, "Ground", null, GroundPosition, GroundScale, mats.ground);
+
+        // Ribbon Loop: path + conveyor + belt line + gate marker
+        var loopGo = new GameObject("Ribbon Loop");
+        LoopPath path = loopGo.AddComponent<LoopPath>();
+        path.GenerateWaypoints();
+        LoopConveyor conveyor = loopGo.AddComponent<LoopConveyor>();
+        Wire(conveyor, "path", path);
+        BuildBelt(loopGo, path, mats.belt);
+        Primitive(PrimitiveType.Cube, "Drop Gate", loopGo.transform, path.GatePoint + Vector3.up * GateMarkerScale.y / 2f,
+            GateMarkerScale, mats.gate);
+
+        // Counter: three bowls
+        var counter = new GameObject("Counter");
+        var bowls = new Bowl[BowlX.Length];
+        for (int i = 0; i < BowlX.Length; i++)
+            bowls[i] = BuildBowl(i, counter.transform, new Vector3(BowlX[i], 0f, BowlZ), mats.bowl, font);
+
+        // Compost Pot
+        CompostPot compost = BuildCompost(mats.compost, font);
+
+        // Pantry Shelf: crates are created here at runtime by GameplayManager
+        var shelf = new GameObject("Pantry Shelf");
+        shelf.transform.position = ShelfPosition;
+
+        // UI
+        (Canvas canvas, HUD hud) = BuildUI(font);
+
+        // Systems
+        var systems = new GameObject("Systems");
+        InputController input = systems.AddComponent<InputController>();
+        Wire(input, "cam", cam);
+
+        GameplayManager manager = systems.AddComponent<GameplayManager>();
+        Wire(manager, "database", database);
+        Wire(manager, "conveyor", conveyor);
+        Wire(manager, "path", path);
+        WireArray(manager, "bowls", bowls);
+        Wire(manager, "compost", compost);
+        Wire(manager, "lanesRoot", shelf.transform);
+        Wire(manager, "input", input);
+        Wire(manager, "hud", hud);
+        Wire(manager, "crateMaterial", mats.crate);
+        Wire(manager, "coverMaterial", mats.leafCover);
+        Wire(manager, "ingredientMaterial", mats.ingredient);
+        Wire(hud, "manager", manager);
+
+        BuildFeedback(systems.transform, cam, canvas, font, mats.particle);
+
+        Selection.activeGameObject = systems;
+    }
+
+    private static Camera BuildCamera()
+    {
+        var go = new GameObject("Main Camera") { tag = "MainCamera" };
+        Camera cam = go.AddComponent<Camera>();
+        cam.orthographic = true;
+        cam.orthographicSize = CameraSize;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = CameraBackground;
+        go.transform.rotation = Quaternion.Euler(CameraRotation);
+        // Step back along the view direction so the board centre is in the middle of the screen.
+        go.transform.position = BoardCentre - go.transform.forward * CameraDistance;
+        go.AddComponent<AudioListener>();
+        return cam;
+    }
+
+    private static void BuildLight()
+    {
+        var go = new GameObject("Directional Light");
+        Light light = go.AddComponent<Light>();
+        light.type = LightType.Directional;
+        light.intensity = LightIntensity;
+        light.shadows = LightShadows.Soft;
+        go.transform.rotation = Quaternion.Euler(LightRotation);
+    }
+
+    /// <summary>
+    /// The pink belt as a flat ribbon mesh lying on the ground, built from the loop's shape.
+    /// (A LineRenderer was tried first: on these tight corners it bulged and wobbled.)
+    /// The shape is sampled with many steps per corner, so the curves look smooth, while
+    /// the gameplay path keeps its 25 waypoints.
+    /// </summary>
+    private static void BuildBelt(GameObject loopGo, LoopPath path, Material beltMat)
+    {
+        List<Vector3> centre = path.ShapePoints(BeltCornerSteps);
+        int n = centre.Count;
+        float half = BeltWidth / 2f;
+
+        var vertices = new Vector3[n * 2];
+        var normals = new Vector3[n * 2];
+        for (int i = 0; i < n; i++)
+        {
+            Vector3 prev = centre[(i - 1 + n) % n];
+            Vector3 here = centre[i];
+            Vector3 next = centre[(i + 1) % n];
+
+            // Sideways direction of the segment before and after this point (flat on the ground).
+            Vector3 side1 = Vector3.Cross(Vector3.up, (here - prev).normalized);
+            Vector3 side2 = Vector3.Cross(Vector3.up, (next - here).normalized);
+            // "Miter": the average sideways direction, made longer at a bend so the
+            // ribbon keeps the same width everywhere instead of pinching at corners.
+            Vector3 miter = (side1 + side2).normalized;
+            float length = half / Mathf.Max(0.1f, Vector3.Dot(miter, side1));
+
+            Vector3 lift = Vector3.up * BeltLift;
+            vertices[2 * i] = here + miter * length + lift;      // one edge
+            vertices[2 * i + 1] = here - miter * length + lift;  // other edge
+            normals[2 * i] = Vector3.up;
+            normals[2 * i + 1] = Vector3.up;
+        }
+
+        // Two triangles between every pair of neighbouring points, wrapping round to the start.
+        var triangles = new int[n * 6];
+        for (int i = 0; i < n; i++)
+        {
+            int a0 = 2 * i, b0 = 2 * i + 1;
+            int a1 = 2 * ((i + 1) % n), b1 = a1 + 1;
+            int t = i * 6;
+            triangles[t] = a0; triangles[t + 1] = a1; triangles[t + 2] = b0;
+            triangles[t + 3] = b0; triangles[t + 4] = a1; triangles[t + 5] = b1;
+        }
+
+        var mesh = new Mesh { name = "Belt Mesh", vertices = vertices, normals = normals, triangles = triangles };
+        mesh.RecalculateBounds();
+
+        var beltGo = new GameObject("Belt");
+        beltGo.transform.SetParent(loopGo.transform, false); // loop root is at the origin: local = world
+        beltGo.AddComponent<MeshFilter>().sharedMesh = mesh;
+        MeshRenderer renderer = beltGo.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = beltMat;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+    }
+
+    private static Bowl BuildBowl(int index, Transform parent, Vector3 position, Material mat, Font font)
+    {
+        var root = new GameObject($"Bowl {index + 1}");
+        root.transform.SetParent(parent, false);
+        root.transform.position = position;
+        Bowl bowl = root.AddComponent<Bowl>();
+
+        // Cylinder is 2 units tall, so Y scale h makes it 2h tall; lift it by h to sit on the ground.
+        GameObject body = Primitive(PrimitiveType.Cylinder, "Body", root.transform,
+            new Vector3(0f, BowlHeight, 0f), new Vector3(BowlWidth, BowlHeight, BowlWidth), mat, local: true);
+
+        var receive = new GameObject("ReceivePoint").transform;
+        receive.SetParent(root.transform, false);
+        receive.localPosition = new Vector3(0f, 2f * BowlHeight + ReceiveAbove, 0f);
+
+        TextMesh label = Label(root.transform, BowlLabelPos, font);
+
+        Wire(bowl, "body", body.transform);
+        Wire(bowl, "receivePoint", receive);
+        Wire(bowl, "label", label);
+        return bowl;
+    }
+
+    private static CompostPot BuildCompost(Material mat, Font font)
+    {
+        var root = new GameObject("Compost Pot");
+        root.transform.position = CompostPosition;
+        CompostPot pot = root.AddComponent<CompostPot>();
+
+        GameObject body = Primitive(PrimitiveType.Cylinder, "Body", root.transform,
+            new Vector3(0f, CompostHeight, 0f), new Vector3(CompostWidth, CompostHeight, CompostWidth), mat, local: true);
+
+        var receive = new GameObject("ReceivePoint").transform;
+        receive.SetParent(root.transform, false);
+        receive.localPosition = new Vector3(0f, 2f * CompostHeight + ReceiveAbove, 0f);
+
+        TextMesh label = Label(root.transform, CompostLabelPos, font);
+
+        Wire(pot, "body", body.transform);
+        Wire(pot, "receivePoint", receive);
+        Wire(pot, "label", label);
+        return pot;
+    }
+
+    /// <summary>A 3D text label turned to face the camera.</summary>
+    private static TextMesh Label(Transform parent, Vector3 localPos, Font font)
+    {
+        var go = new GameObject("Label");
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPos;
+        go.transform.rotation = Quaternion.Euler(CameraRotation);
+        TextMesh tm = go.AddComponent<TextMesh>();
+        tm.font = font;
+        tm.fontSize = LabelFontSize;
+        tm.characterSize = LabelCharacterSize;
+        tm.anchor = TextAnchor.MiddleCenter;
+        tm.alignment = TextAlignment.Center;
+        tm.color = LabelColor;
+        go.GetComponent<MeshRenderer>().sharedMaterial = font.material; // TextMesh needs the font's material
+        return tm;
+    }
+
+    private static (Canvas, HUD) BuildUI(Font font)
+    {
+        var canvasGo = new GameObject("Canvas", typeof(RectTransform));
+        Canvas canvas = canvasGo.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        CanvasScaler scaler = canvasGo.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = ReferenceResolution;
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+        scaler.matchWidthOrHeight = MatchWidthOrHeight;
+        canvasGo.AddComponent<GraphicRaycaster>();
+        HUD hud = canvasGo.AddComponent<HUD>();
+        Wire(hud, "font", font);
+
+        var es = new GameObject("EventSystem");
+        es.AddComponent<EventSystem>();
+#if ENABLE_INPUT_SYSTEM
+        InputSystemUIInputModule module = es.AddComponent<InputSystemUIInputModule>();
+        module.AssignDefaultActions(); // without actions the buttons would not react
+#else
+        es.AddComponent<StandaloneInputModule>();
+#endif
+        return (canvas, hud);
+    }
+
+    private static void BuildFeedback(Transform systems, Camera cam, Canvas canvas, Font font, Material particleMat)
+    {
+        var go = new GameObject("Feedback");
+        go.transform.SetParent(systems, false);
+        AudioSource source = go.AddComponent<AudioSource>();
+        source.playOnAwake = false;
+        GameFeedback feedback = go.AddComponent<GameFeedback>();
+
+        ParticleSystem burst = Particles("Serve Burst", go.transform, particleMat, 0.6f, 3f, 0.2f);
+        ParticleSystem puff = Particles("Wilt Puff", go.transform, particleMat, 0.8f, 1.2f, 0.3f);
+
+        Wire(feedback, "serveBurst", burst);
+        Wire(feedback, "wiltPuff", puff);
+        Wire(feedback, "cameraTransform", cam.transform);
+        Wire(feedback, "popLayer", canvas.GetComponent<RectTransform>());
+        Wire(feedback, "font", font);
+    }
+
+    /// <summary>A particle system that only emits when GameFeedback calls Emit().</summary>
+    private static ParticleSystem Particles(string name, Transform parent, Material mat,
+        float lifetime, float speed, float size)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        ParticleSystem ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        ParticleSystem.MainModule main = ps.main;
+        main.playOnAwake = false;
+        main.loop = false;
+        main.startLifetime = lifetime;
+        main.startSpeed = speed;
+        main.startSize = size;
+        main.simulationSpace = ParticleSystemSimulationSpace.World; // particles stay where they were born
+
+        ParticleSystem.EmissionModule emission = ps.emission;
+        emission.rateOverTime = 0f; // no automatic emission
+
+        ParticleSystem.ShapeModule shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 0.3f;
+
+        ParticleSystem.SizeOverLifetimeModule sol = ps.sizeOverLifetime;
+        sol.enabled = true;
+        sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0f)); // shrink 1 -> 0
+
+        go.GetComponent<ParticleSystemRenderer>().sharedMaterial = mat;
+        return ps;
+    }
+
+    // ---------- Helpers ----------
+
+    /// <summary>A primitive with its collider removed (DestroyImmediate: we are in edit mode).</summary>
+    private static GameObject Primitive(PrimitiveType type, string name, Transform parent, Vector3 position,
+        Vector3 scale, Material mat, bool local = false)
+    {
+        GameObject go = GameObject.CreatePrimitive(type);
+        go.name = name;
+        Object.DestroyImmediate(go.GetComponent<Collider>());
+        go.transform.SetParent(parent, false);
+        if (local) go.transform.localPosition = position;
+        else go.transform.position = position;
+        go.transform.localScale = scale;
+        go.GetComponent<Renderer>().sharedMaterial = mat;
+        return go;
+    }
+
+    private static SerializedProperty Prop(SerializedObject so, string field)
+    {
+        SerializedProperty p = so.FindProperty(field);
+        if (p == null)
+            Debug.LogError($"Builder: field '{field}' not found on {so.targetObject.GetType().Name}. Was it renamed?");
+        return p;
+    }
+
+    /// <summary>Sets a private [SerializeField] reference, like dragging it in the Inspector.</summary>
+    private static void Wire(Object target, string field, Object value)
+    {
+        var so = new SerializedObject(target);
+        SerializedProperty p = Prop(so, field);
+        if (p == null) return;
+        p.objectReferenceValue = value;
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    private static void WireArray(Object target, string field, Object[] values)
+    {
+        var so = new SerializedObject(target);
+        SerializedProperty p = Prop(so, field);
+        if (p == null) return;
+        p.arraySize = values.Length;
+        for (int i = 0; i < values.Length; i++)
+            p.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    /// <summary>Restart uses LoadScene, which only works for scenes in Build Settings.</summary>
+    private static void AddSceneToBuildSettings(string path)
+    {
+        var scenes = EditorBuildSettings.scenes.Where(s => s.path != path).ToList();
+        scenes.Insert(0, new EditorBuildSettingsScene(path, true));
+        EditorBuildSettings.scenes = scenes.ToArray();
+    }
+}

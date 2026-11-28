@@ -1,0 +1,79 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a72225a46d90688499fdd66ee512ba02, type: 3}
+  m_Name: Level2_HoneyHollow
+  m_EditorClassIdentifier: Assembly-CSharp::PuzzleLevel
+  levelName: Honey Hollow
+  hint: Only two bowls are open. Release what the bowls need first, or the loop fills
+    up!
+  loopSlots: 9
+  beltSpeed: 3
+  openBowls: 2
+  bowlSize: 3
+  orders:
+  - {fileID: 11400000, guid: 8426bbdaa39b9354798577a00f9079b0, type: 2}
+  - {fileID: 11400000, guid: 8426bbdaa39b9354798577a00f9079b0, type: 2}
+  - {fileID: 11400000, guid: 25211e4649a44284699effb3665fde64, type: 2}
+  - {fileID: 11400000, guid: 25211e4649a44284699effb3665fde64, type: 2}
+  - {fileID: 11400000, guid: c02e6af618aa7364b9b5e96499b9c764, type: 2}
+  - {fileID: 11400000, guid: c02e6af618aa7364b9b5e96499b9c764, type: 2}
+  - {fileID: 11400000, guid: 7e9d9756508afcd448b2d017f8543abc, type: 2}
+  - {fileID: 11400000, guid: 7e9d9756508afcd448b2d017f8543abc, type: 2}
+  lanes:
+  - crates:
+    - ingredients:
+      - {fileID: 11400000, guid: 8426bbdaa39b9354798577a00f9079b0, type: 2}
+      - {fileID: 11400000, guid: 8426bbdaa39b9354798577a00f9079b0, type: 2}
+      - {fileID: 11400000, guid: 8426bbdaa39b9354798577a00f9079b0, type: 2}
+      covered: 0
+    - ingredients:
+      - {fileID: 11400000, guid: 25211e4649a44284699effb3665fde64, type: 2}
+      - {fileID: 11400000, guid: 25211e4649a44284699effb3665fde64, type: 2}
+      - {fileID: 11400000, guid: 25211e4649a44284699effb3665fde64, type: 2}
+      covered: 0
+    - ingredients:
+      - {fileID: 11400000, guid: c02e6af618aa7364b9b5e96499b9c764, type: 2}
+      - {fileID: 11400000, guid: c02e6af618aa7364b9b5e96499b9c764, type: 2}
+      - {fileID: 11400000, guid: 7e9d9756508afcd448b2d017f8543abc, type: 2}
+      covered: 0
+  - crates:
+    - ingredients:
+      - {fileID: 11400000, guid: 8426bbdaa39b9354798577a00f9079b0, type: 2}
+      - {fileID: 11400000, guid: 8426bbdaa39b9354798577a00f9079b0, type: 2}
+      - {fileID: 11400000, guid: 25211e4649a44284699effb3665fde64, type: 2}
+      covered: 0
+    - ingredients:
+      - {fileID: 11400000, guid: 25211e4649a44284699effb3665fde64, type: 2}
+      - {fileID: 11400000, guid: 25211e4649a44284699effb3665fde64, type: 2}
+      - {fileID: 11400000, guid: 7e9d9756508afcd448b2d017f8543abc, type: 2}
+      covered: 1
+    - ingredients:
+      - {fileID: 11400000, guid: c02e6af618aa7364b9b5e96499b9c764, type: 2}
+      - {fileID: 11400000, guid: 7e9d9756508afcd448b2d017f8543abc, type: 2}
+      - {fileID: 11400000, guid: 7e9d9756508afcd448b2d017f8543abc, type: 2}
+      covered: 0
+  - crates:
+    - ingredients:
+      - {fileID: 11400000, guid: 8426bbdaa39b9354798577a00f9079b0, type: 2}
+      - {fileID: 11400000, guid: c02e6af618aa7364b9b5e96499b9c764, type: 2}
+      - {fileID: 11400000, guid: 7e9d9756508afcd448b2d017f8543abc, type: 2}
+      covered: 0
+    - ingredients:
+      - {fileID: 11400000, guid: c02e6af618aa7364b9b5e96499b9c764, type: 2}
+      - {fileID: 11400000, guid: c02e6af618aa7364b9b5e96499b9c764, type: 2}
+      - {fileID: 11400000, guid: 7e9d9756508afcd448b2d017f8543abc, type: 2}
+      covered: 1
+  maxLaps: 0
+  compostLimit: 3
+  twoStarTime: 90
+  threeStarTime: 75
+  threeStarNeedsNoWilt: 0

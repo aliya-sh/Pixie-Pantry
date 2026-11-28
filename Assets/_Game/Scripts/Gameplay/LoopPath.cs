@@ -110,14 +110,7 @@ public class LoopPath : MonoBehaviour
             else DestroyImmediate(child.gameObject);
         }
 
-        float cx = halfWidth - cornerRadius;  // corner centre x (2.7)
-        float cz = halfHeight - cornerRadius; // corner centre z (1.2)
-        var points = new System.Collections.Generic.List<Vector3> { new Vector3(0f, 0f, halfHeight) };
-        AddArc(points, new Vector3(cx, 0f, cz), 90f, 0f);
-        AddArc(points, new Vector3(cx, 0f, -cz), 0f, -90f);
-        AddArc(points, new Vector3(-cx, 0f, -cz), -90f, -180f);
-        AddArc(points, new Vector3(-cx, 0f, cz), 180f, 90f);
-
+        System.Collections.Generic.List<Vector3> points = ShapePoints(cornerSteps);
         waypoints = new Transform[points.Count];
         for (int i = 0; i < points.Count; i++)
         {
@@ -133,11 +126,27 @@ public class LoopPath : MonoBehaviour
 #endif
     }
 
-    private void AddArc(System.Collections.Generic.List<Vector3> points, Vector3 centre, float fromDeg, float toDeg)
+    /// <summary>
+    /// The rounded-rectangle outline in local space with 'steps' pieces per corner.
+    /// Waypoints use cornerSteps (5); the belt's look uses many more so it is smooth.
+    /// </summary>
+    public System.Collections.Generic.List<Vector3> ShapePoints(int steps)
     {
-        for (int s = 0; s <= cornerSteps; s++)
+        float cx = halfWidth - cornerRadius;  // corner centre x (2.7)
+        float cz = halfHeight - cornerRadius; // corner centre z (1.2)
+        var points = new System.Collections.Generic.List<Vector3> { new Vector3(0f, 0f, halfHeight) };
+        AddArc(points, new Vector3(cx, 0f, cz), 90f, 0f, steps);
+        AddArc(points, new Vector3(cx, 0f, -cz), 0f, -90f, steps);
+        AddArc(points, new Vector3(-cx, 0f, -cz), -90f, -180f, steps);
+        AddArc(points, new Vector3(-cx, 0f, cz), 180f, 90f, steps);
+        return points;
+    }
+
+    private void AddArc(System.Collections.Generic.List<Vector3> points, Vector3 centre, float fromDeg, float toDeg, int steps)
+    {
+        for (int s = 0; s <= steps; s++)
         {
-            float a = Mathf.Lerp(fromDeg, toDeg, (float)s / cornerSteps) * Mathf.Deg2Rad;
+            float a = Mathf.Lerp(fromDeg, toDeg, (float)s / steps) * Mathf.Deg2Rad;
             points.Add(centre + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * cornerRadius);
         }
     }
