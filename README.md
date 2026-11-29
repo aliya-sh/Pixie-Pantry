@@ -56,7 +56,7 @@ Every level is a `PuzzleLevel` ScriptableObject, so levels are tuned in the Insp
 - **Greybox fallback:** every model is optional. Without art the game uses coloured primitives.
 
 Code lives in `Assets/_Game/Scripts` (`Core`, `Data`, `Gameplay`, `Feedback`, `UI`, `Util`,
-`Editor`). Design notes and mechanic cards are in `Docs/`.
+`Editor`). Credits and screenshots are in `Docs/`.
 
 ## Roadmap
 
