@@ -1,5 +1,8 @@
 # Pixie Pantry
 
+> 🚧 **Work in progress.** The core game is playable from start to finish. Menus, saving,
+> more levels and a shop are still to come.
+
 A cozy top-down 3D sorting puzzle set in a fairy pantry, made in **Unity 6 (URP)**.
 
 Tap a garden crate and its food pours onto the pink **Ribbon Loop**. Each ingredient rides the
@@ -53,7 +56,17 @@ Every level is a `PuzzleLevel` ScriptableObject, so levels are tuned in the Insp
 - **Greybox fallback:** every model is optional. Without art the game uses coloured primitives.
 
 Code lives in `Assets/_Game/Scripts` (`Core`, `Data`, `Gameplay`, `Feedback`, `UI`, `Util`,
-`Editor`). Credits and screenshots are in `Docs/`.
+`Editor`). Design notes and mechanic cards are in `Docs/`.
+
+## Roadmap
+
+- [x] Core loop: crates, Ribbon Loop, recipe bowls, win and lose, restart
+- [x] Freshness twist and Compost Pot
+- [x] Low-poly art, sounds, Queen Mirabel and the result screen
+- [ ] Main menu, level select and pause
+- [ ] Saving progress, coins and best stars
+- [ ] Two more levels and the Enchanted Shelf shop
+- [ ] Settings, credits screen and Windows / Android builds
 
 ## Credits
 

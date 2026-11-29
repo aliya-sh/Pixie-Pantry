@@ -17,3 +17,9 @@
 *.docx binary
 *.pdf binary
 *.zip binary
+
+# GitHub language stats: Unity's sample folder is not our code, and .wlt
+# (Unity window layout) files are misread as Wolfram Language.
+Assets/TutorialInfo/** linguist-vendored
+*.wlt linguist-detectable=false
+Docs/** linguist-documentation
