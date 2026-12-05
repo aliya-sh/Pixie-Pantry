@@ -51,7 +51,10 @@ public class MenuUI : MonoBehaviour
     }
 
     private void OnEnable() => GameManager.Instance.CoinsChanged += OnCoinsChanged;
-    private void OnDisable() => GameManager.Instance.CoinsChanged -= OnCoinsChanged;
+    private void OnDisable()
+    {
+        if (GameManager.Exists) GameManager.Instance.CoinsChanged -= OnCoinsChanged;
+    }
 
     private void Start()
     {
@@ -141,7 +144,8 @@ public class MenuUI : MonoBehaviour
     private void CoinPill(RectTransform parent, Vector2 topRight)
     {
         (RectTransform pill, RectTransform face) = UIFactory.Card("Coins", parent, theme.Panel, theme.PanelShade, false);
-        foreach (Image img in pill.GetComponentsInChildren<Image>()) img.pixelsPerUnitMultiplier = UISprites.RoundedRadius / 999f;
+        foreach (Image img in pill.GetComponentsInChildren<Image>())
+            if (img.type == Image.Type.Sliced) img.gameObject.AddComponent<PillShape>();
         UIFactory.Place(pill, new Vector2(1f, 1f), new Vector2(1f, 1f), topRight, new Vector2(220f, 88f));
         TextMeshProUGUI coins = UIFactory.CoinLabel("Coins", face, theme.BodySize, theme.Ink);
         RectTransform label = (RectTransform)coins.transform.parent;
@@ -209,7 +213,8 @@ public class MenuUI : MonoBehaviour
 
         // Stars pill (top-left) and coins pill (top-right)
         (RectTransform starPill, RectTransform starFace) = UIFactory.Card("Stars", root, theme.Panel, theme.PanelShade, false);
-        foreach (Image img in starPill.GetComponentsInChildren<Image>()) img.pixelsPerUnitMultiplier = UISprites.RoundedRadius / 999f;
+        foreach (Image img in starPill.GetComponentsInChildren<Image>())
+            if (img.type == Image.Type.Sliced) img.gameObject.AddComponent<PillShape>();
         UIFactory.Place(starPill, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(margin, -margin - 8f), new Vector2(220f, 88f));
         Image star = UIFactory.Icon("Star", starFace, UISprites.Star, theme.Gold, 48f);
         UIFactory.Place(star.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(22f, 0f), star.rectTransform.sizeDelta);
@@ -265,9 +270,13 @@ public class MenuUI : MonoBehaviour
         content.anchorMin = new Vector2(0f, 1f);
         content.anchorMax = new Vector2(1f, 1f);
         content.pivot = new Vector2(0.5f, 1f);
+        // Exactly as wide as the list (a new RectTransform starts 100 px wide, which made
+        // every card stick out past the screen edges).
+        content.offsetMin = Vector2.zero;
+        content.offsetMax = Vector2.zero;
         VerticalLayoutGroup layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
         layout.spacing = 28f;
-        layout.padding = new RectOffset(0, 0, 10, 40);
+        layout.padding = new RectOffset(24, 24, 16, 40); // room for the cards' shadows
         layout.childControlWidth = true;
         layout.childControlHeight = true;
         layout.childForceExpandHeight = false;
@@ -452,7 +461,7 @@ public class MenuUI : MonoBehaviour
 
         // Credits
         (RectTransform creditCard, RectTransform creditFace) = UIFactory.PanelCard("Credits", root);
-        UIFactory.Place(creditCard, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, margin + 20f), new Vector2(FullWidth, 560f));
+        UIFactory.Place(creditCard, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -720f), new Vector2(FullWidth, 380f));
         TextMeshProUGUI credits = UIFactory.Text("Text", creditFace,
             "<b>Credits</b>\n" +
             "Game, code and design: <b>Aliya Shahid</b>\n" +

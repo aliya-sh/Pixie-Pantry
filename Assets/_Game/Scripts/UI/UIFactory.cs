@@ -12,6 +12,9 @@ public static class UIFactory
 {
     private static UITheme Theme => UITheme.Active;
 
+    /// <summary>Pass this (or more) as a radius to get fully round ends (a pill).</summary>
+    public const float PillRadius = 999f;
+
     // ---------- layout helpers ----------
 
     public static RectTransform Rect(string name, Transform parent)
@@ -80,6 +83,7 @@ public static class UIFactory
         // The sprite's corner is 48 px; a multiplier scales the corner to the radius we want.
         img.pixelsPerUnitMultiplier = UISprites.RoundedRadius / Mathf.Max(1f, radius);
         img.preserveAspect = false;
+        if (radius >= PillRadius) img.gameObject.AddComponent<PillShape>(); // always round ends
         return img;
     }
 

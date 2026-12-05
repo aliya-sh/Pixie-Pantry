@@ -54,7 +54,7 @@ public class AudioManager : MonoBehaviour
         GameManager.Instance.VolumesChanged += ApplyVolumes;
     }
 
-    private void OnDestroy() => ButtonFeel.AnyClicked -= PlayClick;
+    private void OnDestroy() => ButtonFeel.AnyClicked -= PlayClick; // the manager is going away with us
 
     /// <summary>
     /// Slider value (0..1) → decibels. Loudness is logarithmic, so 20·log10(v) makes the

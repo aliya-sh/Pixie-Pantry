@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/_Game/Scenes/Menu.unity
+    guid: 717584b741580b34db915f1bcbcff99f
+  - enabled: 1
     path: Assets/_Game/Scenes/Pantry.unity
     guid: b3f28c43591ea744ab98fa9ebd3aec35
   - enabled: 1

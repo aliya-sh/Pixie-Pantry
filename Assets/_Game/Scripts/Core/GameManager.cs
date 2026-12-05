@@ -14,6 +14,12 @@ public class GameManager : MonoBehaviour
 {
     private static GameManager instance;
 
+    /// <summary>
+    /// True while the manager exists. OnDisable/OnDestroy code must check this instead of
+    /// using Instance: when Play stops, Instance would create a new manager in a closing scene.
+    /// </summary>
+    public static bool Exists => instance != null;
+
     public static GameManager Instance
     {
         get

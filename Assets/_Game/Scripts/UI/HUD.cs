@@ -111,7 +111,7 @@ public class HUD : MonoBehaviour
     private void OnDisable()
     {
         GameEvents.LoopCountChanged -= OnLoopCountChanged;
-        GameManager.Instance.CoinsChanged -= OnCoinsChanged;
+        if (GameManager.Exists) GameManager.Instance.CoinsChanged -= OnCoinsChanged;
     }
 
     // =====================================================================
@@ -127,7 +127,7 @@ public class HUD : MonoBehaviour
         (RectTransform root, RectTransform faceRect) = UIFactory.Card(name, transform, face, shade, false);
         // A huge corner radius is clamped to half the height, which gives round ends.
         foreach (Image img in root.GetComponentsInChildren<Image>())
-            img.pixelsPerUnitMultiplier = UISprites.RoundedRadius / 999f;
+            if (img.type == Image.Type.Sliced) img.gameObject.AddComponent<PillShape>();
         return (root, faceRect);
     }
 
