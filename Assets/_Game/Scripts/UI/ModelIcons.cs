@@ -52,33 +52,14 @@ public static class ModelIcons
         var holder = new GameObject("Portrait Model");
         // Fit to 1 unit tall, standing on the ground, turned to face the camera.
         ModelFit.Spawn(characterPrefab, holder.transform, 1f, true, new Vector3(0f, 180f, 0f), false);
-        BakeSkinnedMeshes(holder);
+        // An animated (skinned) mesh outside the main camera's view can be skipped by Unity;
+        // this makes it always draw, so the one-off photo is never blank.
+        foreach (SkinnedMeshRenderer skinned in holder.GetComponentsInChildren<SkinnedMeshRenderer>())
+            skinned.updateWhenOffscreen = true;
         Sprite sprite = Photograph(holder, new Vector3(0f, 0.78f, -1.4f), new Vector3(0f, 0.74f, 0f), 0.3f, PortraitBackground);
         Object.Destroy(holder);
         Cache[characterPrefab] = sprite;
         return sprite;
-    }
-
-    /// <summary>
-    /// A skinned (animated) mesh is only shaped by its bones during normal rendering, so a
-    /// one-off photo of a freshly spawned character can come out empty. Baking freezes each
-    /// skinned mesh into a plain mesh in its current pose, which always renders.
-    /// </summary>
-    private static void BakeSkinnedMeshes(GameObject root)
-    {
-        foreach (SkinnedMeshRenderer skinned in root.GetComponentsInChildren<SkinnedMeshRenderer>())
-        {
-            var baked = new Mesh { name = skinned.name + " (baked)" };
-            // Baked WITHOUT the scale: the copy is a child of the skinned object, so it gets the
-            // same scale from its parents and ends up exactly the size of the original.
-            skinned.BakeMesh(baked);
-            var go = new GameObject(skinned.name + " Baked");
-            go.transform.SetParent(skinned.transform, false);
-            go.AddComponent<MeshFilter>().sharedMesh = baked;
-            go.AddComponent<MeshRenderer>().sharedMaterials = skinned.sharedMaterials;
-            skinned.enabled = false;
-            Object.Destroy(baked, 1f); // the photo is taken right away; free the mesh soon after
-        }
     }
 
     /// <summary>
