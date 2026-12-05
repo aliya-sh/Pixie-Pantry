@@ -1,0 +1,257 @@
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+/// <summary>
+/// The one object that lives for the whole session (DontDestroyOnLoad). It knows:
+///   - the game state (Menu, Playing, Paused, Won, Lost),
+///   - the player's progress (coins, upgrades, unlocked levels, best stars) through SaveSystem,
+///   - which level to play, and how to move between scenes.
+/// Other scripts ask it or listen to its events; nothing searches for it every frame.
+/// It creates itself the first time anything uses GameManager.Instance, so any scene can
+/// be played directly from the Editor.
+/// </summary>
+public class GameManager : MonoBehaviour
+{
+    private static GameManager instance;
+
+    public static GameManager Instance
+    {
+        get
+        {
+            if (instance == null) Create();
+            return instance;
+        }
+    }
+
+    // Statics survive between Play sessions when domain reload is off; clear them.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatic() => instance = null;
+
+    private static void Create()
+    {
+        var go = new GameObject("GameManager");
+        DontDestroyOnLoad(go); // survives scene loads: one manager for the whole game
+        instance = go.AddComponent<GameManager>();
+        instance.Init();
+    }
+
+    // ---------- events ----------
+    public event System.Action<GameState> StateChanged;
+    public event System.Action<int> CoinsChanged;                 // new total
+    public event System.Action<UpgradeId, int> UpgradeChanged;    // id, new level
+
+    // ---------- state ----------
+    public GameConfig Config { get; private set; }
+    public GameState State { get; private set; } = GameState.Menu;
+    /// <summary>Level to play next (index into the LevelDatabase). -1 = not chosen yet.</summary>
+    public int CurrentLevel { get; private set; } = -1;
+    /// <summary>Coins the last finished run paid (shown on the result screen, doubled by the ad).</summary>
+    public int LastRunCoins { get; private set; }
+    public bool LastRunAdClaimed { get; private set; }
+
+    private SaveData Save => SaveSystem.Data;
+
+    private void Init()
+    {
+        Config = Resources.Load<GameConfig>(GameConfig.ResourcePath);
+        if (Config == null)
+        {
+            Debug.LogError("GameManager: Resources/GameConfig.asset is missing. Run Pixie Pantry > Build Scene.");
+            return;
+        }
+        Save.EnsureSize(LevelCount, System.Enum.GetValues(typeof(UpgradeId)).Length);
+    }
+
+    // ---------- state machine ----------
+
+    public void SetState(GameState state)
+    {
+        if (State == state) return;
+        State = state;
+        // Only Paused freezes time. Every other state runs at normal speed.
+        Time.timeScale = state == GameState.Paused ? 0f : 1f;
+        StateChanged?.Invoke(state);
+    }
+
+    public void SetPaused(bool paused)
+    {
+        if (paused && State == GameState.Playing) SetState(GameState.Paused);
+        else if (!paused && State == GameState.Paused) SetState(GameState.Playing);
+    }
+
+    // ---------- levels ----------
+
+    public int LevelCount => Config != null && Config.Levels != null ? Config.Levels.Count : 0;
+
+    public PuzzleLevel GetLevel(int index) => Config != null ? Config.Levels.Get(index) : null;
+
+    public bool IsUnlocked(int index) => index >= 0 && index <= Save.highestUnlocked;
+
+    public int BestStars(int index) => index >= 0 && index < Save.bestStars.Length ? Save.bestStars[index] : 0;
+
+    public float BestTime(int index) => index >= 0 && index < Save.bestTimes.Length ? Save.bestTimes[index] : 0f;
+
+    public int TotalStars()
+    {
+        int total = 0;
+        foreach (int s in Save.bestStars) total += s;
+        return total;
+    }
+
+    /// <summary>Used by the level scene when it was started directly in the Editor.</summary>
+    public void SetCurrentLevel(int index) => CurrentLevel = Mathf.Clamp(index, 0, Mathf.Max(0, LevelCount - 1));
+
+    // ---------- coins ----------
+
+    public int Coins => Save.coins;
+
+    public void AddCoins(int amount)
+    {
+        if (amount <= 0) return;
+        Save.coins += amount;
+        SaveSystem.Save();
+        CoinsChanged?.Invoke(Save.coins);
+    }
+
+    public bool TrySpend(int amount)
+    {
+        if (amount < 0 || Save.coins < amount) return false;
+        Save.coins -= amount;
+        SaveSystem.Save();
+        CoinsChanged?.Invoke(Save.coins);
+        return true;
+    }
+
+    // ---------- upgrades ----------
+
+    public int UpgradeLevel(UpgradeId id)
+    {
+        int i = (int)id;
+        return i < Save.upgradeLevels.Length ? Save.upgradeLevels[i] : 0;
+    }
+
+    /// <summary>The effect of an upgrade at its current level (0 if not bought).</summary>
+    public float UpgradeValue(UpgradeId id)
+    {
+        UpgradeData data = Config != null ? Config.Upgrades.Get(id) : null;
+        return data != null ? data.ValueAt(UpgradeLevel(id)) : 0f;
+    }
+
+    public int NextCost(UpgradeData upgrade) => upgrade.CostAt(UpgradeLevel(upgrade.Id));
+
+    /// <summary>Buys one level if it is not maxed and the player can pay. Saves at once.</summary>
+    public bool TryBuy(UpgradeData upgrade)
+    {
+        int level = UpgradeLevel(upgrade.Id);
+        if (upgrade.IsMaxed(level)) return false;
+        if (!TrySpend(upgrade.CostAt(level))) return false;
+        Save.upgradeLevels[(int)upgrade.Id] = level + 1;
+        SaveSystem.Save();
+        UpgradeChanged?.Invoke(upgrade.Id, level + 1);
+        return true;
+    }
+
+    // ---------- finishing a run ----------
+
+    /// <summary>
+    /// Pays the coins for a cleared level, records best stars/time and unlocks the next
+    /// level, then saves. Returns the coins earned so the result screen can show them.
+    /// </summary>
+    public int RecordWin(int levelIndex, int stars, float time, int bowlsServed)
+    {
+        RewardSettings r = Config.Rewards;
+        float coins = r.WinCoins + r.CoinsPerStar * stars
+                      + UpgradeValue(UpgradeId.BowlCharms) * bowlsServed;
+        int earned = ApplySpoon(coins);
+
+        if (levelIndex >= 0 && levelIndex < Save.bestStars.Length)
+        {
+            Save.bestStars[levelIndex] = Mathf.Max(Save.bestStars[levelIndex], stars);
+            float best = Save.bestTimes[levelIndex];
+            if (best <= 0f || time < best) Save.bestTimes[levelIndex] = time;
+        }
+        Save.highestUnlocked = Mathf.Clamp(Mathf.Max(Save.highestUnlocked, levelIndex + 1), 0, LevelCount - 1);
+
+        FinishRun(earned);
+        SetState(GameState.Won);
+        return earned;
+    }
+
+    /// <summary>A lost run still pays a little, so trying is never wasted.</summary>
+    public int RecordLoss()
+    {
+        int earned = ApplySpoon(Config.Rewards.LoseCoins);
+        FinishRun(earned);
+        SetState(GameState.Lost);
+        return earned;
+    }
+
+    /// <summary>Golden Spoon: +10 % per level, rounded to whole coins.</summary>
+    private int ApplySpoon(float coins) =>
+        Mathf.RoundToInt(coins * (1f + UpgradeValue(UpgradeId.GoldenSpoon)));
+
+    private void FinishRun(int earned)
+    {
+        LastRunCoins = earned;
+        LastRunAdClaimed = false;
+        AddCoins(earned); // AddCoins also saves
+        SaveSystem.Save(); // saves the stars/unlock even when 0 coins were added
+    }
+
+    /// <summary>
+    /// The mock rewarded ad finished: add the extra coins once (2× = the run's coins again).
+    /// Returns the bonus, or 0 if it was already claimed.
+    /// </summary>
+    public int ClaimAdReward()
+    {
+        if (LastRunAdClaimed || LastRunCoins <= 0) return 0;
+        LastRunAdClaimed = true;
+        int bonus = LastRunCoins * (Config.Rewards.AdMultiplier - 1);
+        AddCoins(bonus);
+        return bonus;
+    }
+
+    // ---------- scenes ----------
+
+    /// <summary>Starts a level. Time.timeScale goes back to 1 first, or the new scene would be frozen.</summary>
+    public void PlayLevel(int index)
+    {
+        CurrentLevel = Mathf.Clamp(index, 0, Mathf.Max(0, LevelCount - 1));
+        LoadScene(Config.GameScene, GameState.Playing);
+    }
+
+    public void RestartLevel() => PlayLevel(CurrentLevel);
+
+    /// <summary>The next level if it is unlocked, otherwise -1.</summary>
+    public int NextUnlockedLevel()
+    {
+        int next = CurrentLevel + 1;
+        return next < LevelCount && IsUnlocked(next) ? next : -1;
+    }
+
+    public void GoToMenu()
+    {
+        // Until the menu scene exists (A4-3) this falls back to replaying the level.
+        if (Application.CanStreamedLevelBeLoaded(Config.MenuScene))
+            LoadScene(Config.MenuScene, GameState.Menu);
+        else
+            RestartLevel();
+    }
+
+    private void LoadScene(string sceneName, GameState newState)
+    {
+        Time.timeScale = 1f;
+        SetState(newState);
+        SceneManager.LoadScene(sceneName);
+    }
+
+    // ---------- saving at the right moments ----------
+
+    // Mobile: the app can be killed while in the background, so save when it is paused.
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused) SaveSystem.Save();
+    }
+
+    private void OnApplicationQuit() => SaveSystem.Save();
+}

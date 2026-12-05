@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0cee624147021024bb3ef49549928625, type: 3}
+  m_Name: EnchantedShelf
+  m_EditorClassIdentifier: Assembly-CSharp::UpgradeData
+  id: 0
+  displayName: Enchanted Shelf
+  description: 'Tap food on the ribbon to park it on a magic shelf; tap it again
+    to send it back. Parked food ages at half speed. Level 4 adds the Frost Charm:
+    parked food stops ageing.'
+  accent: {r: 0.55, g: 0.47, b: 0.85, a: 1}
+  baseCost: 60
+  costGrowth: 1.5
+  maxLevel: 4
+  baseValue: 1
+  valuePerLevel: 1
+  valueFormat: '{0} shelf space(s)'

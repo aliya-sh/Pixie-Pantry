@@ -77,6 +77,7 @@ public class HUD : MonoBehaviour
     private Text resultTitle, resultSubtitle, resultBody, resultTip;
     private Image[] stars;
     private Button resultRestart, resultNext;
+    private Button bottomNext;
     private string levelTitle = "";
 
     private void Awake()
@@ -167,6 +168,7 @@ public class HUD : MonoBehaviour
         restart.onClick.AddListener(manager.Restart);
 
         Button next = MakeButton("Next Button", bottomButtons.transform, "Next level");
+        bottomNext = next;
         UIBuilder.Place((RectTransform)next.transform, new Vector2(1f, 0f), new Vector2(1f, 0f),
             new Vector2(-buttonMargin, buttonMargin), buttonSize);
         next.onClick.AddListener(manager.NextLevel);
@@ -249,8 +251,10 @@ public class HUD : MonoBehaviour
 
     // ---------- Called by GameplayManager ----------
 
-    public void Init(string title, string hint, bool showCompost)
+    /// <param name="canGoNext">False while the next level is still locked: the Next button greys out.</param>
+    public void Init(string title, string hint, bool showCompost, bool canGoNext)
     {
+        bottomNext.interactable = canGoNext;
         levelTitle = title;
         levelText.text = title;
         hintText.text = hint;
@@ -265,27 +269,27 @@ public class HUD : MonoBehaviour
             ? $"Orders left: {remaining}   Next: {next}"
             : "Last orders: everything is in the bowls!";
 
-    public void ShowWin(int stars, float time, int wilted)
+    public void ShowWin(int stars, float time, int wilted, int coins, bool canGoNext)
     {
         resultHeader.color = winHeaderColor;
         resultTitle.text = "Order complete!";
         resultSubtitle.text = levelTitle;
-        resultBody.text = $"Time {time:0.0}s\nWilted {wilted}";
+        resultBody.text = $"+{coins} coins\nTime {time:0.0}s   Wilted {wilted}";
         resultTip.text = stars < 3 ? "Faster serving earns more stars." : "A perfect feast!";
         SetStarsVisible(true);
-        resultNext.gameObject.SetActive(true);
-        PlaceResultButton(resultRestart, -resultButtonOffset);
+        resultNext.gameObject.SetActive(canGoNext); // hidden after the last level
+        PlaceResultButton(resultRestart, canGoNext ? -resultButtonOffset : 0f);
         PlaceResultButton(resultNext, resultButtonOffset);
         OpenResult();
         StartCoroutine(PopStars(stars));
     }
 
-    public void ShowLose(LoseReason reason, string message)
+    public void ShowLose(LoseReason reason, string message, int coins)
     {
         resultHeader.color = loseHeaderColor;
         resultTitle.text = "Oh no!";
         resultSubtitle.text = levelTitle;
-        resultBody.text = message;
+        resultBody.text = $"{message}\n+{coins} coins";
         resultTip.text = reason == LoseReason.CompostFull
             ? "Tip: serve food before it rides 3 laps."
             : "Tip: release only what the open bowls need.";

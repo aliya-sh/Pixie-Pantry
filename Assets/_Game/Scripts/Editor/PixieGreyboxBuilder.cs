@@ -113,6 +113,8 @@ public static class PixieGreyboxBuilder
             Debug.LogError("Builder: could not load " + DatabasePath);
             return;
         }
+        // A4: upgrades, shop catalog and the GameConfig the GameManager loads from Resources.
+        PixieProgressionBuilder.Build(database);
         BuildWorld(database, mats);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
@@ -387,7 +389,6 @@ public static class PixieGreyboxBuilder
         Wire(input, "cam", cam);
 
         GameplayManager manager = systems.AddComponent<GameplayManager>();
-        Wire(manager, "database", database);
         Wire(manager, "conveyor", conveyor);
         Wire(manager, "path", path);
         WireArray(manager, "bowls", bowls);

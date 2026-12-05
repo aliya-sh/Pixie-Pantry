@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 /// <summary>
 /// The referee. It builds the level from the PuzzleLevel asset, applies the tap rule,
@@ -11,8 +10,8 @@ using UnityEngine.SceneManagement;
 public class GameplayManager : MonoBehaviour
 {
     [Header("Level")]
-    [SerializeField] private LevelDatabase database;
-    [Tooltip("Level played first when Play is pressed (0 = Level 1).")]
+    [Tooltip("Level played when this scene is started directly in the Editor (0 = Level 1). " +
+             "From the menu, the GameManager decides.")]
     [SerializeField, Min(0)] private int startLevelIndex;
 
     [Header("Scene references")]
@@ -53,20 +52,15 @@ public class GameplayManager : MonoBehaviour
     [Tooltip("Seconds between losing and the result screen (time to see the shake).")]
     [SerializeField, Min(0f)] private float loseScreenDelay = 1.0f;
 
-    // Survives the scene reload, so Restart replays the same level and Next moves on.
-    // -1 means "not chosen yet": use startLevelIndex.
-    private static int levelIndex = -1;
-
-    // Without a domain reload, statics keep old values between Play sessions; reset it.
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetStatics() => levelIndex = -1;
-
+    private GameManager game;   // the persistent manager: progress, coins, scenes
+    private int levelIndex;
     private PuzzleLevel level;
     private OrderQueue orders;
     private readonly List<Bowl> activeBowls = new List<Bowl>();
     private readonly List<CrateLane> lanes = new List<CrateLane>();
     private float timer;
     private int wiltedCount;
+    private int bowlsServed;    // Bowl Charms pay per served bowl
     private bool gameOver;
 
     public PuzzleLevel Level => level;
@@ -91,11 +85,14 @@ public class GameplayManager : MonoBehaviour
 
     private void Start()
     {
-        if (levelIndex < 0) levelIndex = startLevelIndex;
-        level = database != null ? database.Get(levelIndex) : null;
+        // The level index now lives in the GameManager, which survives scene loads.
+        game = GameManager.Instance;
+        if (game.CurrentLevel < 0) game.SetCurrentLevel(startLevelIndex);
+        levelIndex = game.CurrentLevel;
+        level = game.GetLevel(levelIndex);
         if (level == null)
         {
-            Debug.LogError("GameplayManager: no level found. Assign a LevelDatabase with levels.", this);
+            Debug.LogError("GameplayManager: no level found. Check Resources/GameConfig and its LevelDatabase.", this);
             enabled = false;
             return;
         }
@@ -108,9 +105,10 @@ public class GameplayManager : MonoBehaviour
         conveyor.Setup(level, activeBowls, compost, hopTime, hopHeight);
         BuildLanes();
 
-        int number = (int)Mathf.Repeat(levelIndex, database.Count) + 1;
-        hud.Init($"Level {number}: {level.LevelName}", level.Hint, level.MaxLaps > 0);
+        hud.Init($"Level {levelIndex + 1}: {level.LevelName}", level.Hint, level.MaxLaps > 0,
+            game.NextUnlockedLevel() >= 0);
         RefreshOrders();
+        game.SetState(GameState.Playing);
     }
 
     /// <summary>Turns on the first openBowls bowls and spaces them evenly around x = 0.</summary>
@@ -180,6 +178,7 @@ public class GameplayManager : MonoBehaviour
 
     private void OnBowlServed(Bowl bowl)
     {
+        bowlsServed++;
         RefreshOrders();
         if (gameOver || orders.Remaining > 0) return;
         foreach (Bowl b in activeBowls)
@@ -246,14 +245,18 @@ public class GameplayManager : MonoBehaviour
         // burst and Queen Mirabel cheering.
         float finalTime = timer;
         int wilted = wiltedCount;
-        StartCoroutine(AfterDelay(winScreenDelay, () => hud.ShowWin(stars, finalTime, wilted)));
+        // Pays coins, saves best stars and unlocks the next level straight away.
+        int coins = game.RecordWin(levelIndex, stars, finalTime, bowlsServed);
+        bool canGoNext = game.NextUnlockedLevel() >= 0;
+        StartCoroutine(AfterDelay(winScreenDelay, () => hud.ShowWin(stars, finalTime, wilted, coins, canGoNext)));
     }
 
     private void Lose(LoseReason reason, string message)
     {
         EndLevel();
         GameEvents.RaiseLevelLost(reason);
-        StartCoroutine(AfterDelay(loseScreenDelay, () => hud.ShowLose(reason, message)));
+        int coins = game.RecordLoss();
+        StartCoroutine(AfterDelay(loseScreenDelay, () => hud.ShowLose(reason, message, coins)));
     }
 
     private static IEnumerator AfterDelay(float seconds, System.Action action)
@@ -283,11 +286,12 @@ public class GameplayManager : MonoBehaviour
     }
 
     /// <summary>Reloads the scene = a clean restart without leaving Play mode.</summary>
-    public void Restart() => SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+    public void Restart() => game.RestartLevel();
 
+    /// <summary>Plays the next level, but only once it is unlocked (by clearing this one).</summary>
     public void NextLevel()
     {
-        levelIndex = (levelIndex + 1) % Mathf.Max(1, database.Count);
-        Restart();
+        int next = game.NextUnlockedLevel();
+        if (next >= 0) game.PlayLevel(next);
     }
 }

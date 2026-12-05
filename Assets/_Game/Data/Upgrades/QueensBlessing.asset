@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0cee624147021024bb3ef49549928625, type: 3}
+  m_Name: QueensBlessing
+  m_EditorClassIdentifier: Assembly-CSharp::UpgradeData
+  id: 4
+  displayName: Queen's Blessing
+  description: 'Queen Mirabel lends you her wand: send the food still waiting at
+    the gate back into its crate.'
+  accent: {r: 0.62, g: 0.42, b: 0.78, a: 1}
+  baseCost: 45
+  costGrowth: 1.5
+  maxLevel: 3
+  baseValue: 1
+  valuePerLevel: 1
+  valueFormat: '{0} blessing(s) per level'
