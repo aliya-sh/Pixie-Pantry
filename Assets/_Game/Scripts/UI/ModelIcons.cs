@@ -69,14 +69,13 @@ public static class ModelIcons
         foreach (SkinnedMeshRenderer skinned in root.GetComponentsInChildren<SkinnedMeshRenderer>())
         {
             var baked = new Mesh { name = skinned.name + " (baked)" };
-            skinned.BakeMesh(baked, true); // true = include the object's scale
+            // Baked WITHOUT the scale: the copy is a child of the skinned object, so it gets the
+            // same scale from its parents and ends up exactly the size of the original.
+            skinned.BakeMesh(baked);
             var go = new GameObject(skinned.name + " Baked");
             go.transform.SetParent(skinned.transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = baked;
             go.AddComponent<MeshRenderer>().sharedMaterials = skinned.sharedMaterials;
-            // BakeMesh already applied the scale, so the copy must not be scaled again.
-            go.transform.localScale = new Vector3(1f / skinned.transform.lossyScale.x,
-                1f / skinned.transform.lossyScale.y, 1f / skinned.transform.lossyScale.z);
             skinned.enabled = false;
             Object.Destroy(baked, 1f); // the photo is taken right away; free the mesh soon after
         }
