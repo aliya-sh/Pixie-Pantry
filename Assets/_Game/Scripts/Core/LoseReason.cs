@@ -2,5 +2,6 @@
 public enum LoseReason
 {
     ConveyorFull, // the loop jammed: nothing can enter or leave it any more
-    CompostFull   // too many ingredients wilted
+    CompostFull,  // too many ingredients wilted
+    TimeUp        // the level's time limit ran out
 }

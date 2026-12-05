@@ -37,7 +37,7 @@ public static class ModelIcons
 
         Ingredient item = global::Ingredient.Create(type, baseMaterial, 1f, 0, 0f);
         item.enabled = false; // it is only posing for the photo
-        Sprite sprite = Photograph(item.gameObject, new Vector3(0f, 0.75f, -1f), Vector3.zero, 0.62f);
+        Sprite sprite = Photograph(item.gameObject, new Vector3(0f, 0.75f, -1f), Vector3.zero, 0.62f, UITheme.Active.Panel);
         Object.Destroy(item.gameObject);
         Cache[type] = sprite;
         return sprite;
@@ -53,7 +53,7 @@ public static class ModelIcons
         // Fit to 1 unit tall, standing on the ground, turned to face the camera.
         ModelFit.Spawn(characterPrefab, holder.transform, 1f, true, new Vector3(0f, 180f, 0f), false);
         BakeSkinnedMeshes(holder);
-        Sprite sprite = Photograph(holder, new Vector3(0f, 0.78f, -1.4f), new Vector3(0f, 0.74f, 0f), 0.3f);
+        Sprite sprite = Photograph(holder, new Vector3(0f, 0.78f, -1.4f), new Vector3(0f, 0.74f, 0f), 0.3f, PortraitBackground);
         Object.Destroy(holder);
         Cache[characterPrefab] = sprite;
         return sprite;
@@ -86,7 +86,10 @@ public static class ModelIcons
     /// Puts 'subject' in the studio, points a camera at it from 'cameraOffset', renders one
     /// frame into a RenderTexture and copies it into a Texture2D sprite.
     /// </summary>
-    private static Sprite Photograph(GameObject subject, Vector3 cameraOffset, Vector3 lookOffset, float orthoSize)
+    /// <summary>Lilac behind portraits: the same colour as the circles they sit in.</summary>
+    public static Color PortraitBackground => Color.Lerp(UITheme.Active.Purple, Color.white, 0.6f);
+
+    private static Sprite Photograph(GameObject subject, Vector3 cameraOffset, Vector3 lookOffset, float orthoSize, Color background)
     {
         subject.transform.position = Studio;
 
@@ -97,8 +100,8 @@ public static class ModelIcons
         cam.orthographicSize = orthoSize;
         cam.clearFlags = CameraClearFlags.SolidColor;
         // Transparent background; if the pipeline drops alpha, the cream matches the UI cards anyway.
-        Color bg = UITheme.Active.Panel;
-        cam.backgroundColor = new Color(bg.r, bg.g, bg.b, 0f);
+        // Transparent if the pipeline keeps alpha; otherwise it matches the circle behind the picture.
+        cam.backgroundColor = new Color(background.r, background.g, background.b, 0f);
         cam.nearClipPlane = 0.01f;
         cam.farClipPlane = 10f;
         camGo.transform.position = Studio + cameraOffset;

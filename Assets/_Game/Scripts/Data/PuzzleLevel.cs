@@ -46,6 +46,10 @@ public class PuzzleLevel : ScriptableObject
     [Tooltip("The level is lost when MORE than this many items are in the compost.")]
     [SerializeField, Min(0)] private int compostLimit = 3;
 
+    [Header("Time limit")]
+    [Tooltip("Seconds to serve every order, or the level is lost. 0 = no limit.")]
+    [SerializeField, Min(0f)] private float timeLimit = 0f;
+
     [Header("Stars")]
     [Tooltip("Seconds or less for 2 stars.")]
     [SerializeField, Min(0f)] private float twoStarTime = 60f;
@@ -68,6 +72,7 @@ public class PuzzleLevel : ScriptableObject
     public IReadOnlyList<LaneData> Lanes => lanes;
     public int MaxLaps => maxLaps;
     public int CompostLimit => compostLimit;
+    public float TimeLimit => timeLimit;
     public float TwoStarTime => twoStarTime;
     public float ThreeStarTime => threeStarTime;
     public bool ThreeStarNeedsNoWilt => threeStarNeedsNoWilt;

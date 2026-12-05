@@ -235,6 +235,11 @@ public static class PixieGreyboxBuilder
         var so = new SerializedObject(db);
         SerializedProperty list = Prop(so, "levels");
         // Keep the existing order (Aliya may have changed it) and add any level that is missing.
+        // Time limits, a bit longer than each level's 2-star time (only set if still 0, so
+        // Inspector tuning survives a rebuild).
+        float[] limits = { 75f, 105f, 135f, 165f, 260f };
+        for (int i = 0; i < levels.Count && i < limits.Length; i++) TimeLimit(levels[i], limits[i]);
+
         var present = new HashSet<Object>();
         for (int i = 0; i < list.arraySize; i++) present.Add(list.GetArrayElementAtIndex(i).objectReferenceValue);
         foreach (PuzzleLevel lvl in levels)
@@ -245,6 +250,15 @@ public static class PixieGreyboxBuilder
         }
         so.ApplyModifiedPropertiesWithoutUndo();
         return db;
+    }
+
+    private static void TimeLimit(PuzzleLevel level, float seconds)
+    {
+        var so = new SerializedObject(level);
+        SerializedProperty p = Prop(so, "timeLimit");
+        if (p.floatValue > 0f) return;
+        p.floatValue = seconds;
+        so.ApplyModifiedPropertiesWithoutUndo();
     }
 
     /// <summary>Sets a level's HUD badge colour and word, only if they are still unset.</summary>

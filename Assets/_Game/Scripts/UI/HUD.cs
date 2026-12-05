@@ -39,6 +39,11 @@ public class HUD : MonoBehaviour
     [SerializeField, Min(1f)] private float nextIconSize = 40f;
     [SerializeField, Min(1f)] private float bottomButtonHeight = 112f;
 
+    [Header("Timer")]
+    [Tooltip("The countdown turns red and pulses for this many final seconds.")]
+    [SerializeField, Min(0f)] private float hurryTime = 10f;
+    [SerializeField, Min(1f)] private float timerWidth = 190f;
+
     [Header("Behaviour")]
     [Tooltip("The Loop pill turns amber at this fraction of the loop.")]
     [SerializeField, Range(0f, 1f)] private float warnFraction = 0.8f;
@@ -63,7 +68,9 @@ public class HUD : MonoBehaviour
     private TextMeshProUGUI badgeText, loopText, coinText;
     // order board
     private RectTransform board, speech, nextIcons;
-    private TextMeshProUGUI boardTitle, boardSubtitle, speechText;
+    private TextMeshProUGUI boardTitle, boardSubtitle, speechText, timerText;
+    private Image timerIcon;
+    private int lastWholeSecond = -1;
     // in the loop
     private RectTransform compostTag;
     // bottom
@@ -192,7 +199,8 @@ public class HUD : MonoBehaviour
         board = boardRoot;
 
         // Pip's portrait in a lilac circle
-        Image ring = UIFactory.Icon("Pip Circle", face, UISprites.Circle, Color.Lerp(theme.Purple, Color.white, 0.6f), portraitSize);
+        Image ring = UIFactory.Icon("Pip Circle", face, UISprites.Circle, ModelIcons.PortraitBackground, portraitSize);
+        ring.gameObject.AddComponent<Mask>(); // the square photo is cut to the circle's shape
         UIFactory.Place(ring.rectTransform, TopLeft, TopLeft, new Vector2(boardPadding, -boardPadding), ring.rectTransform.sizeDelta);
         Sprite pip = ModelIcons.Portrait(pipModel);
         Image portrait = UIFactory.Icon("Pip", ring.rectTransform, pip != null ? pip : UISprites.Hat,
@@ -202,7 +210,14 @@ public class HUD : MonoBehaviour
         // Level name (bold, the biggest text) and the orders line under it
         float textX = boardPadding + portraitSize + 20f;
         boardTitle = UIFactory.Text("Level Name", face, "", theme.HeadingSize * 0.9f, theme.Ink, TextAlignmentOptions.TopLeft, true);
-        PlaceTopLeft(boardTitle.rectTransform, textX, -boardPadding + 2f, FullWidth - textX - boardPadding, 54f);
+        PlaceTopLeft(boardTitle.rectTransform, textX, -boardPadding + 2f, FullWidth - textX - boardPadding - timerWidth, 54f);
+
+        // Countdown in the board's top-right corner: clock icon + "1:15"
+        timerIcon = UIFactory.Icon("Clock", face, UISprites.Clock, theme.Primary, 44f);
+        UIFactory.Place(timerIcon.rectTransform, TopRight, new Vector2(1f, 1f), new Vector2(-boardPadding - timerWidth + 44f, -boardPadding - 6f), timerIcon.rectTransform.sizeDelta);
+        timerText = UIFactory.Text("Timer", face, "", theme.HeadingSize * 0.9f, theme.Ink, TextAlignmentOptions.TopRight, true);
+        UIFactory.Place(timerText.rectTransform, TopRight, TopRight, new Vector2(-boardPadding, -boardPadding + 2f), new Vector2(timerWidth - 54f, 54f));
+        timerText.textWrappingMode = TextWrappingModes.NoWrap;
         boardTitle.textWrappingMode = TextWrappingModes.NoWrap;
         boardTitle.overflowMode = TextOverflowModes.Ellipsis;
 
@@ -430,7 +445,24 @@ public class HUD : MonoBehaviour
         SetButtonIcon(blessingButton, unlocked ? UISprites.Sparkle : UISprites.Lock);
     }
 
-    public void SetTime(float seconds) { } // like the mockup, no clock while playing; the time is on the result screen
+    /// <summary>
+    /// Shows the countdown (time left) when the level has a limit, otherwise the time played.
+    /// In the last seconds it turns red and pulses once per second.
+    /// </summary>
+    public void SetTime(float elapsed, float limit)
+    {
+        bool limited = limit > 0f;
+        float shown = limited ? Mathf.Max(0f, limit - elapsed) : elapsed;
+        int whole = Mathf.CeilToInt(shown);
+        if (whole == lastWholeSecond) return; // only update the text once a second
+        lastWholeSecond = whole;
+        timerText.text = $"{whole / 60}:{whole % 60:00}";
+
+        bool hurry = limited && shown <= hurryTime;
+        timerText.color = hurry ? theme.Danger : theme.Ink;
+        timerIcon.color = hurry ? theme.Danger : theme.Primary;
+        if (hurry && isActiveAndEnabled) StartCoroutine(UITween.Punch(timerText.transform, 0.2f, 0.25f));
+    }
 
     /// <summary>"Orders 2/8 · Next:" plus pictures of the next orders, or "Fill all three bowls!".</summary>
     public void SetOrders(int served, int total, IReadOnlyList<IngredientType> next)
@@ -471,8 +503,8 @@ public class HUD : MonoBehaviour
         SetBanner("Oh no!", theme.Purple, theme.PurpleShade);
         resultLevel.text = level != null ? level.LevelName : "";
         resultStats.text = message;
-        resultTip.text = reason == LoseReason.CompostFull
-            ? "Tip: serve food before it rides too many laps."
+        resultTip.text = reason == LoseReason.CompostFull ? "Tip: serve food before it rides too many laps."
+            : reason == LoseReason.TimeUp ? "Tip: release the crates the bowls want first, and keep the loop moving."
             : "Tip: release only what the open bowls need.";
         resultCoins.text = "+0";
         lastCoins = coins;

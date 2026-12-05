@@ -193,10 +193,11 @@ public class MenuUI : MonoBehaviour
     /// <summary>Queen portrait in a circle above the game's name.</summary>
     private void Logo(RectTransform parent, float y)
     {
-        Image ring = UIFactory.Icon("Portrait Circle", parent, UISprites.Circle, theme.Panel, 300f);
+        Image ring = UIFactory.Icon("Portrait Circle", parent, UISprites.Circle, ModelIcons.PortraitBackground, 300f);
+        ring.gameObject.AddComponent<Mask>(); // the square photo is cut to the circle's shape
         UIFactory.Place(ring.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, y + 230f), ring.rectTransform.sizeDelta);
-        Image queen = UIFactory.Icon("Queen", ring.rectTransform, QueenPicture(), Color.white, 290f);
-        UIFactory.Stretch(queen.rectTransform, 6f);
+        Image queen = UIFactory.Icon("Queen", ring.rectTransform, QueenPicture(), Color.white, 300f);
+        UIFactory.Stretch(queen.rectTransform);
 
         TextMeshProUGUI title = UIFactory.Text("Game Title", parent, "Pixie Pantry", theme.TitleSize * 1.55f, theme.Primary, TextAlignmentOptions.Center, true);
         UIFactory.Place(title.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, y), new Vector2(1000f, 130f));

@@ -215,7 +215,14 @@ public class GameplayManager : MonoBehaviour
     {
         if (gameOver) return;
         timer += Time.deltaTime;
-        hud.SetTime(timer);
+        hud.SetTime(timer, level.TimeLimit);
+
+        // Time limit: every order must be served before the clock runs out.
+        if (level.TimeLimit > 0f && timer >= level.TimeLimit)
+        {
+            Lose(LoseReason.TimeUp, "Time's up!");
+            return;
+        }
 
         // Jammed = food is on the loop, nothing new can get on (food waiting, or no crate
         // can be tapped), and nothing entered or left for a full lap (x maxLaps, because
