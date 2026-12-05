@@ -99,14 +99,14 @@ public class GameplayManager : MonoBehaviour
         if (!level.Validate(out string msg))
             Debug.LogWarning($"Level '{level.LevelName}' may not be winnable:\n{msg}", level);
 
+        hud.Init(levelIndex, level, game.NextUnlockedLevel() >= 0);
+
         orders = new OrderQueue(level.Orders, level.BowlSize);
         BuildBowls();
-        compost.Setup(level.CompostLimit, level.MaxLaps > 0, hopTime, hopHeight);
+        compost.Setup(level.CompostLimit, level.MaxLaps > 0, hopTime, hopHeight, level.MaxLaps);
         conveyor.Setup(level, activeBowls, compost, hopTime, hopHeight);
         BuildLanes();
 
-        hud.Init($"Level {levelIndex + 1}: {level.LevelName}", level.Hint, level.MaxLaps > 0,
-            game.NextUnlockedLevel() >= 0);
         RefreshOrders();
         game.SetState(GameState.Playing);
     }
@@ -186,7 +186,7 @@ public class GameplayManager : MonoBehaviour
         Win();
     }
 
-    private void RefreshOrders() => hud.SetOrders(orders.Remaining, orders.Preview(ordersPreview));
+    private void RefreshOrders() => hud.SetOrders(bowlsServed, level.Orders.Count, orders.Peek(ordersPreview));
 
     // ---------- Jam check (fail 1) ----------
 
@@ -284,6 +284,16 @@ public class GameplayManager : MonoBehaviour
         }
         return stars;
     }
+
+    /// <summary>Freezes the level (Time.timeScale = 0 through the GameManager) and opens the pause screen.</summary>
+    public void Pause()
+    {
+        if (gameOver) return;
+        game.SetPaused(true);
+        hud.ShowPause();
+    }
+
+    public void Resume() => game.SetPaused(false);
 
     /// <summary>Reloads the scene = a clean restart without leaving Play mode.</summary>
     public void Restart() => game.RestartLevel();

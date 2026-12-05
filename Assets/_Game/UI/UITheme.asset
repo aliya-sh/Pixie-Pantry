@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 04312ee4740be114f9262e890619950a, type: 3}
+  m_Name: UITheme
+  m_EditorClassIdentifier: Assembly-CSharp::UITheme
+  font: {fileID: 11400000, guid: 637c05a9d28d5ba4bb9113de399e180c, type: 2}
+  panel: {r: 1, g: 0.97, b: 0.91, a: 1}
+  panelShade: {r: 0.91, g: 0.84, b: 0.78, a: 1}
+  overlay: {r: 0.12, g: 0.07, b: 0.22, a: 0.72}
+  track: {r: 0.89, g: 0.84, b: 0.92, a: 1}
+  shadow: {r: 0.17, g: 0.1, b: 0.28, a: 0.28}
+  ink: {r: 0.24, g: 0.17, b: 0.35, a: 1}
+  inkSoft: {r: 0.5, g: 0.42, b: 0.6, a: 1}
+  inkOnColor: {r: 1, g: 1, b: 1, a: 1}
+  primary: {r: 0.93, g: 0.45, b: 0.62, a: 1}
+  primaryShade: {r: 0.78, g: 0.3, b: 0.48, a: 1}
+  secondary: {r: 0.4, g: 0.75, b: 0.62, a: 1}
+  secondaryShade: {r: 0.26, g: 0.57, b: 0.46, a: 1}
+  gold: {r: 0.98, g: 0.77, b: 0.25, a: 1}
+  goldShade: {r: 0.84, g: 0.57, b: 0.12, a: 1}
+  purple: {r: 0.55, g: 0.45, b: 0.82, a: 1}
+  purpleShade: {r: 0.4, g: 0.31, b: 0.66, a: 1}
+  warning: {r: 1, g: 0.7, b: 0.2, a: 1}
+  danger: {r: 0.92, g: 0.36, b: 0.38, a: 1}
+  locked: {r: 0.72, g: 0.7, b: 0.77, a: 1}
+  cornerRadius: 34
+  shadeDepth: 10
+  shadowOffset: {x: 0, y: -12}
+  buttonHeight: 120
+  titleSize: 66
+  headingSize: 46
+  bodySize: 36
+  smallSize: 28
+  buttonTextSize: 44
+  panelTime: 0.28
+  pressTime: 0.07
+  pressScale: 0.93

@@ -1,6 +1,6 @@
 using System.Collections;
 using UnityEngine;
-using UnityEngine.UI;
+using TMPro;
 
 /// <summary>
 /// All the "juice": sounds, particles, camera shake and number pops. It only LISTENS to
@@ -54,16 +54,19 @@ public class GameFeedback : MonoBehaviour
     [Header("Number pops")]
     [Tooltip("The Canvas RectTransform the pop texts are created in.")]
     [SerializeField] private RectTransform popLayer;
-    [SerializeField] private Font font;
-    [SerializeField, Min(1)] private int popSize = 56;
+    [SerializeField, Min(1)] private float popSize = 58f;
     [SerializeField] private float popRise = 120f;
     [SerializeField, Min(0.05f)] private float popTime = 0.7f;
     [SerializeField] private Color servedColor = new Color(1f, 0.95f, 0.6f);
     [SerializeField] private Color noRoomColor = new Color(1f, 0.45f, 0.45f);
     [SerializeField] private Color wiltedTextColor = new Color(0.85f, 0.7f, 0.55f);
     [SerializeField] private Color outlineColor = new Color(0.17f, 0.14f, 0.31f);
-    [SerializeField] private Vector2 outlineSize = new Vector2(3f, -3f);
+    [Tooltip("Outline thickness as a fraction of the letter (TextMeshPro outline width).")]
+    [SerializeField, Range(0f, 0.5f)] private float outlineWidth = 0.22f;
+    [Tooltip("Size of the pop text box in reference pixels.")]
+    [SerializeField] private Vector2 popBox = new Vector2(600f, 100f);
 
+    private Material popMaterial;  // outlined font material shared by all pops
     private AudioSource sfx;       // one-shots at normal pitch
     private AudioSource chime;     // its own source, because its pitch changes with the streak
     private Camera cam;
@@ -101,7 +104,7 @@ public class GameFeedback : MonoBehaviour
         cam = Camera.main;
         if (cameraTransform == null && cam != null) cameraTransform = cam.transform;
         if (cameraTransform != null) cameraBasePos = cameraTransform.localPosition;
-        if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        BuildPopMaterial();
     }
 
     private void OnEnable()
@@ -201,19 +204,36 @@ public class GameFeedback : MonoBehaviour
         Vector2 screen = cam.WorldToScreenPoint(worldPos);
         RectTransformUtility.ScreenPointToLocalPointInRectangle(popLayer, screen, null, out Vector2 local);
 
-        Text text = UIBuilder.CreateText("Pop", popLayer, font, popSize, color, TextAnchor.MiddleCenter);
-        text.fontStyle = FontStyle.Bold;
-        text.text = message;
-        text.rectTransform.sizeDelta = new Vector2(600f, 100f);
+        TextMeshProUGUI text = UIFactory.Text("Pop", popLayer, message, popSize, color, TextAlignmentOptions.Center, true);
+        text.rectTransform.sizeDelta = popBox;
         text.rectTransform.anchoredPosition = local;
-        Outline outline = text.gameObject.AddComponent<Outline>();
-        outline.effectColor = outlineColor;
-        outline.effectDistance = outlineSize;
+        text.textWrappingMode = TextWrappingModes.NoWrap;
+        if (popMaterial != null) text.fontSharedMaterial = popMaterial;
 
         StartCoroutine(RiseAndFade(text));
     }
 
-    private IEnumerator RiseAndFade(Text text)
+    /// <summary>
+    /// One outlined copy of the font material, shared by every pop. Setting the outline on
+    /// each text instead would make a new material for every pop.
+    /// </summary>
+    private void BuildPopMaterial()
+    {
+        TMP_FontAsset fontAsset = UITheme.Active.Font;
+        if (fontAsset == null) return;
+        popMaterial = new Material(fontAsset.material) { name = "Pop Outline" };
+        popMaterial.EnableKeyword(ShaderUtilities.Keyword_Outline);
+        popMaterial.SetFloat(ShaderUtilities.ID_OutlineWidth, outlineWidth);
+        popMaterial.SetColor(ShaderUtilities.ID_OutlineColor, outlineColor);
+        popMaterial.SetFloat(ShaderUtilities.ID_FaceDilate, outlineWidth * 0.5f); // keeps letters fat inside the outline
+    }
+
+    private void OnDestroy()
+    {
+        if (popMaterial != null) Destroy(popMaterial);
+    }
+
+    private IEnumerator RiseAndFade(TMP_Text text)
     {
         Vector2 start = text.rectTransform.anchoredPosition;
         Color c = text.color;

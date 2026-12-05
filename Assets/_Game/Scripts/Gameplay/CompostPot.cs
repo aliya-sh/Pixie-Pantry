@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 
 /// <summary>
@@ -11,13 +12,14 @@ public class CompostPot : MonoBehaviour
     [SerializeField] private Transform body;
     [Tooltip("Where wilted food lands.")]
     [SerializeField] private Transform receivePoint;
-    [SerializeField] private TextMesh label;
+    [SerializeField] private TMP_Text label;
 
     [Header("Feedback")]
     [SerializeField] private float receivePop = 0.2f;
     [SerializeField, Min(0.01f)] private float popTime = 0.25f;
 
     private int limit;
+    private int maxLaps;     // shown on the label: "Wilts after 3 laps"
     private float hopTime;
     private float hopHeight;
     private Vector3 bodyBaseScale;
@@ -25,9 +27,10 @@ public class CompostPot : MonoBehaviour
 
     public int Count { get; private set; }
 
-    public void Setup(int limit, bool freshnessOn, float hopTime, float hopHeight)
+    public void Setup(int limit, bool freshnessOn, float hopTime, float hopHeight, int maxLaps = 0)
     {
         this.limit = limit;
+        this.maxLaps = maxLaps;
         this.hopTime = hopTime;
         this.hopHeight = hopHeight;
         bodyBaseScale = body.localScale;
@@ -57,6 +60,9 @@ public class CompostPot : MonoBehaviour
 
     private void UpdateLabel()
     {
-        if (label != null) label.text = $"Compost\n<b>{Count}/{limit}</b>";
+        if (label == null) return;
+        // Bold count on top, the Freshness rule underneath in smaller, softer text.
+        string rule = maxLaps > 0 ? $"\n<size=70%><color=#{ColorUtility.ToHtmlStringRGB(UITheme.Active.InkSoft)}>Wilts after {maxLaps} laps</color></size>" : "";
+        label.text = $"<b>Compost {Count}/{limit}</b>{rule}";
     }
 }

@@ -32,6 +32,18 @@ public class OrderQueue
         return true;
     }
 
+    /// <summary>The next n orders (for the HUD's coloured order chips).</summary>
+    public List<IngredientType> Peek(int n)
+    {
+        var next = new List<IngredientType>();
+        foreach (IngredientType type in queue)
+        {
+            if (next.Count >= n) break;
+            next.Add(type);
+        }
+        return next;
+    }
+
     /// <summary>Names of the next n orders, for the HUD ("Blueberry, Lemon").</summary>
     public string Preview(int n)
     {

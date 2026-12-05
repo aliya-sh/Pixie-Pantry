@@ -15,7 +15,7 @@ public static class PixieProgressionBuilder
     private const string ResourcesDir = "Assets/_Game/Resources";
     public const string ConfigPath = ResourcesDir + "/GameConfig.asset";
 
-    public static GameConfig Build(LevelDatabase levels)
+    public static GameConfig Build(LevelDatabase levels, UITheme theme)
     {
         foreach (string dir in new[] { UpgradesDir, ResourcesDir })
             if (!AssetDatabase.IsValidFolder(dir)) Directory.CreateDirectory(dir);
@@ -60,6 +60,7 @@ public static class PixieProgressionBuilder
         var cfg = new SerializedObject(config);
         SetIfEmpty(cfg, "levels", levels);
         SetIfEmpty(cfg, "upgrades", catalog);
+        SetIfEmpty(cfg, "theme", theme);
         cfg.ApplyModifiedPropertiesWithoutUndo();
 
         AssetDatabase.SaveAssets();

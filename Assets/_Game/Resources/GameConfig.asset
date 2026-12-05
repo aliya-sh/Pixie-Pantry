@@ -19,5 +19,6 @@ MonoBehaviour:
     coinsPerStar: 10
     loseCoins: 10
     adMultiplier: 2
+  theme: {fileID: 11400000, guid: 531997b7c8fab1c42b055aa8d2f73588, type: 2}
   menuScene: Menu
   gameScene: Pantry

@@ -1,0 +1,108 @@
+using TMPro;
+using UnityEngine;
+
+/// <summary>
+/// The look of every screen in one asset: font, colours, sizes and animation timings.
+/// Changing a colour here re-styles the whole game, so no screen hard-codes its own look.
+/// </summary>
+[CreateAssetMenu(fileName = "UITheme", menuName = "Pixie Pantry/UI Theme")]
+public class UITheme : ScriptableObject
+{
+    [Header("Font")]
+    [SerializeField] private TMP_FontAsset font;
+
+    [Header("Surfaces")]
+    [SerializeField] private Color panel = new Color(1f, 0.97f, 0.91f);           // cream cards
+    [SerializeField] private Color panelShade = new Color(0.91f, 0.84f, 0.78f);   // the card's bottom edge
+    [SerializeField] private Color overlay = new Color(0.12f, 0.07f, 0.22f, 0.72f);
+    [SerializeField] private Color track = new Color(0.89f, 0.84f, 0.92f);        // empty part of a bar
+    [SerializeField] private Color shadow = new Color(0.17f, 0.10f, 0.28f, 0.28f);
+
+    [Header("Text")]
+    [SerializeField] private Color ink = new Color(0.24f, 0.17f, 0.35f);          // main text
+    [SerializeField] private Color inkSoft = new Color(0.50f, 0.42f, 0.60f);      // labels, hints
+    [SerializeField] private Color inkOnColor = Color.white;                      // text on buttons
+
+    [Header("Accents")]
+    [SerializeField] private Color primary = new Color(0.93f, 0.45f, 0.62f);      // pink
+    [SerializeField] private Color primaryShade = new Color(0.78f, 0.30f, 0.48f);
+    [SerializeField] private Color secondary = new Color(0.40f, 0.75f, 0.62f);    // mint
+    [SerializeField] private Color secondaryShade = new Color(0.26f, 0.57f, 0.46f);
+    [SerializeField] private Color gold = new Color(0.98f, 0.77f, 0.25f);
+    [SerializeField] private Color goldShade = new Color(0.84f, 0.57f, 0.12f);
+    [SerializeField] private Color purple = new Color(0.55f, 0.45f, 0.82f);
+    [SerializeField] private Color purpleShade = new Color(0.40f, 0.31f, 0.66f);
+    [SerializeField] private Color warning = new Color(1f, 0.70f, 0.20f);
+    [SerializeField] private Color danger = new Color(0.92f, 0.36f, 0.38f);
+    [SerializeField] private Color locked = new Color(0.72f, 0.70f, 0.77f);
+
+    [Header("Shapes (reference pixels at 1080 × 1920)")]
+    [SerializeField, Min(0f)] private float cornerRadius = 34f;
+    [SerializeField, Min(0f)] private float shadeDepth = 10f;     // how thick the "lip" under a card/button is
+    [SerializeField] private Vector2 shadowOffset = new Vector2(0f, -12f);
+    [SerializeField, Min(1f)] private float buttonHeight = 120f;
+
+    [Header("Text sizes")]
+    [SerializeField, Min(1f)] private float titleSize = 66f;
+    [SerializeField, Min(1f)] private float headingSize = 46f;
+    [SerializeField, Min(1f)] private float bodySize = 36f;
+    [SerializeField, Min(1f)] private float smallSize = 28f;
+    [SerializeField, Min(1f)] private float buttonTextSize = 44f;
+
+    [Header("Motion (seconds, unscaled time so it works while paused)")]
+    [SerializeField, Min(0.01f)] private float panelTime = 0.28f;
+    [SerializeField, Min(0.01f)] private float pressTime = 0.07f;
+    [SerializeField, Range(0.5f, 1f)] private float pressScale = 0.93f;
+
+    public TMP_FontAsset Font => font != null ? font : TMP_Settings.defaultFontAsset;
+    public Color Panel => panel;
+    public Color PanelShade => panelShade;
+    public Color Overlay => overlay;
+    public Color Track => track;
+    public Color Shadow => shadow;
+    public Color Ink => ink;
+    public Color InkSoft => inkSoft;
+    public Color InkOnColor => inkOnColor;
+    public Color Primary => primary;
+    public Color PrimaryShade => primaryShade;
+    public Color Secondary => secondary;
+    public Color SecondaryShade => secondaryShade;
+    public Color Gold => gold;
+    public Color GoldShade => goldShade;
+    public Color Purple => purple;
+    public Color PurpleShade => purpleShade;
+    public Color Warning => warning;
+    public Color Danger => danger;
+    public Color Locked => locked;
+    public float CornerRadius => cornerRadius;
+    public float ShadeDepth => shadeDepth;
+    public Vector2 ShadowOffset => shadowOffset;
+    public float ButtonHeight => buttonHeight;
+    public float TitleSize => titleSize;
+    public float HeadingSize => headingSize;
+    public float BodySize => bodySize;
+    public float SmallSize => smallSize;
+    public float ButtonTextSize => buttonTextSize;
+    public float PanelTime => panelTime;
+    public float PressTime => pressTime;
+    public float PressScale => pressScale;
+
+    private static UITheme fallback;
+
+    /// <summary>
+    /// The theme in use: the one in GameConfig, or a default one if none is assigned,
+    /// so a screen always has a look even before the builder has run.
+    /// </summary>
+    public static UITheme Active
+    {
+        get
+        {
+            GameConfig config = GameManager.Instance.Config;
+            if (config != null && config.Theme != null) return config.Theme;
+            if (fallback == null) fallback = CreateInstance<UITheme>();
+            return fallback;
+        }
+    }
+
+    public void SetFont(TMP_FontAsset fontAsset) => font = fontAsset; // used by the builder
+}

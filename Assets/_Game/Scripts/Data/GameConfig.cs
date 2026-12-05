@@ -14,6 +14,8 @@ public class GameConfig : ScriptableObject
     [SerializeField] private LevelDatabase levels;
     [SerializeField] private UpgradeCatalog upgrades;
     [SerializeField] private RewardSettings rewards = new RewardSettings();
+    [Tooltip("Font, colours and sizes shared by every screen.")]
+    [SerializeField] private UITheme theme;
 
     [Header("Scenes (must be in Build Settings)")]
     [SerializeField] private string menuScene = "Menu";
@@ -22,6 +24,7 @@ public class GameConfig : ScriptableObject
     public LevelDatabase Levels => levels;
     public UpgradeCatalog Upgrades => upgrades;
     public RewardSettings Rewards => rewards;
+    public UITheme Theme => theme;
     public string MenuScene => menuScene;
     public string GameScene => gameScene;
 }

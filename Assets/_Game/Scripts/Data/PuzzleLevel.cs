@@ -13,6 +13,10 @@ public class PuzzleLevel : ScriptableObject
     [Header("Info")]
     [SerializeField] private string levelName = "New Level";
     [SerializeField, TextArea(2, 4)] private string hint = "";
+    [Tooltip("Colour of the level badge in the HUD. Alpha 0 = the theme's dark plum.")]
+    [SerializeField] private Color badgeColor = new Color(0f, 0f, 0f, 0f);
+    [Tooltip("Extra word on the badge, e.g. \"Boss\" shows \"Level 5 · Boss\".")]
+    [SerializeField] private string badgeLabel = "";
 
     [Header("Ribbon Loop")]
     [Tooltip("How many ingredients fit on the loop at once.")]
@@ -54,6 +58,8 @@ public class PuzzleLevel : ScriptableObject
 
     public string LevelName => levelName;
     public string Hint => hint;
+    public Color BadgeColor => badgeColor;
+    public string BadgeLabel => badgeLabel;
     public int LoopSlots => loopSlots;
     public float BeltSpeed => beltSpeed;
     public int OpenBowls => openBowls;

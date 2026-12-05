@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -66,9 +67,9 @@ public static class PixieGreyboxBuilder
 
     private static readonly Vector3 ShelfPosition = new Vector3(0f, 0f, 4.2f);
 
-    // TextMesh labels: 0.05 keeps them small (0.11 made them as big as the bowls).
-    private const float LabelCharacterSize = 0.05f;
-    private const int LabelFontSize = 64;
+    // TextMeshPro 3D labels: size 3.2 keeps them small (a bigger label covered the belt).
+    private const float LabelFontSize = 3.2f;
+    private static readonly Vector2 LabelBox = new Vector2(3f, 1.4f);
     private static readonly Color LabelColor = new Color(0.2f, 0.16f, 0.3f);
 
     // Queen Mirabel (inside the loop, left of the compost pot)
@@ -94,6 +95,8 @@ public static class PixieGreyboxBuilder
     {
         // Don't throw away unsaved work in the open scene without asking.
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        // TextMeshPro must be set up before any screen is built (first run imports it, then stops).
+        if (!PixieUIBuilder.EnsureTextMeshPro()) return;
 
         // Open the new empty scene FIRST. NewScene unloads assets that nothing references;
         // when it ran after the data was made, it unloaded the LevelDatabase, so the
@@ -114,7 +117,7 @@ public static class PixieGreyboxBuilder
             return;
         }
         // A4: upgrades, shop catalog and the GameConfig the GameManager loads from Resources.
-        PixieProgressionBuilder.Build(database);
+        PixieProgressionBuilder.Build(database, PixieUIBuilder.BuildTheme());
         BuildWorld(database, mats);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
@@ -346,7 +349,8 @@ public static class PixieGreyboxBuilder
 
     private static void BuildWorld(LevelDatabase database, Materials mats)
     {
-        Font font = FindArt<Font>("Fredoka-Medium") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        UITheme theme = AssetDatabase.LoadAssetAtPath<UITheme>(PixieUIBuilder.ThemePath);
+        TMP_FontAsset font = theme != null ? theme.Font : TMP_Settings.defaultFontAsset;
 
         // Camera + light
         Camera cam = BuildCamera();
@@ -381,7 +385,7 @@ public static class PixieGreyboxBuilder
         shelf.transform.position = ShelfPosition;
 
         // UI
-        (Canvas canvas, HUD hud) = BuildUI(font);
+        (Canvas canvas, HUD hud) = BuildUI();
 
         // Systems
         var systems = new GameObject("Systems");
@@ -401,8 +405,11 @@ public static class PixieGreyboxBuilder
         Wire(manager, "ingredientMaterial", mats.ingredient);
         Wire(manager, "cratePrefab", FindModel("crate")); // empty = brown box
         Wire(hud, "manager", manager);
+        Wire(hud, "pipModel", AssetDatabase.LoadAssetAtPath<GameObject>(PixieArtImporter.MagePath));
+        Wire(hud, "ingredientMaterial", mats.ingredient);
+        Wire(hud, "compostAnchor", compost.transform);
 
-        BuildFeedback(systems.transform, cam, canvas, font, mats.particle);
+        BuildFeedback(systems.transform, cam, canvas, mats.particle);
 
         // Art-only extras: each one is skipped if its files are missing.
         BuildQueen();
@@ -493,7 +500,7 @@ public static class PixieGreyboxBuilder
         renderer.shadowCastingMode = ShadowCastingMode.Off;
     }
 
-    private static Bowl BuildBowl(int index, Transform parent, Vector3 position, Material mat, Font font)
+    private static Bowl BuildBowl(int index, Transform parent, Vector3 position, Material mat, TMP_FontAsset font)
     {
         var root = new GameObject($"Bowl {index + 1}");
         root.transform.SetParent(parent, false);
@@ -509,7 +516,7 @@ public static class PixieGreyboxBuilder
         receive.SetParent(root.transform, false);
         receive.localPosition = new Vector3(0f, TopOf(body, root.transform) + ReceiveAbove, 0f);
 
-        TextMesh label = Label(root.transform, BowlLabelPos, font);
+        TextMeshPro label = Label(root.transform, BowlLabelPos, font);
 
         Wire(bowl, "body", body.transform);
         Wire(bowl, "receivePoint", receive);
@@ -517,7 +524,7 @@ public static class PixieGreyboxBuilder
         return bowl;
     }
 
-    private static CompostPot BuildCompost(Material mat, Font font)
+    private static CompostPot BuildCompost(Material mat, TMP_FontAsset font)
     {
         var root = new GameObject("Compost Pot");
         root.transform.position = CompostPosition;
@@ -530,7 +537,7 @@ public static class PixieGreyboxBuilder
         receive.SetParent(root.transform, false);
         receive.localPosition = new Vector3(0f, TopOf(body, root.transform) + ReceiveAbove, 0f);
 
-        TextMesh label = Label(root.transform, CompostLabelPos, font);
+        TextMeshPro label = Label(root.transform, CompostLabelPos, font);
 
         Wire(pot, "body", body.transform);
         Wire(pot, "receivePoint", receive);
@@ -539,25 +546,24 @@ public static class PixieGreyboxBuilder
     }
 
     /// <summary>A 3D text label turned to face the camera.</summary>
-    private static TextMesh Label(Transform parent, Vector3 localPos, Font font)
+    private static TextMeshPro Label(Transform parent, Vector3 localPos, TMP_FontAsset font)
     {
         var go = new GameObject("Label");
         go.transform.SetParent(parent, false);
         go.transform.localPosition = localPos;
         go.transform.rotation = Quaternion.Euler(CameraRotation);
-        TextMesh tm = go.AddComponent<TextMesh>();
+        TextMeshPro tm = go.AddComponent<TextMeshPro>(); // TextMeshPro text in the 3D world
         tm.font = font;
         tm.fontSize = LabelFontSize;
-        tm.characterSize = LabelCharacterSize;
-        tm.anchor = TextAnchor.MiddleCenter;
-        tm.alignment = TextAlignment.Center;
+        tm.rectTransform.sizeDelta = LabelBox;
+        tm.alignment = TextAlignmentOptions.Center;
+        tm.textWrappingMode = TextWrappingModes.NoWrap;
         tm.color = LabelColor;
         tm.richText = true; // lets the label use <b>bold</b> for the count
-        go.GetComponent<MeshRenderer>().sharedMaterial = font.material; // TextMesh needs the font's material
         return tm;
     }
 
-    private static (Canvas, HUD) BuildUI(Font font)
+    private static (Canvas, HUD) BuildUI()
     {
         var canvasGo = new GameObject("Canvas", typeof(RectTransform));
         Canvas canvas = canvasGo.AddComponent<Canvas>();
@@ -569,7 +575,6 @@ public static class PixieGreyboxBuilder
         scaler.matchWidthOrHeight = MatchWidthOrHeight;
         canvasGo.AddComponent<GraphicRaycaster>();
         HUD hud = canvasGo.AddComponent<HUD>();
-        Wire(hud, "font", font);
 
         var es = new GameObject("EventSystem");
         es.AddComponent<EventSystem>();
@@ -582,7 +587,7 @@ public static class PixieGreyboxBuilder
         return (canvas, hud);
     }
 
-    private static void BuildFeedback(Transform systems, Camera cam, Canvas canvas, Font font, Material particleMat)
+    private static void BuildFeedback(Transform systems, Camera cam, Canvas canvas, Material particleMat)
     {
         var go = new GameObject("Feedback");
         go.transform.SetParent(systems, false);
@@ -597,7 +602,6 @@ public static class PixieGreyboxBuilder
         Wire(feedback, "wiltPuff", puff);
         Wire(feedback, "cameraTransform", cam.transform);
         Wire(feedback, "popLayer", canvas.GetComponent<RectTransform>());
-        Wire(feedback, "font", font);
 
         // Kenney interface sounds; a missing file leaves the slot empty -> generated tone.
         Wire(feedback, "releaseClip", FindArt<AudioClip>("pluck_001"));

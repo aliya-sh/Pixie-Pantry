@@ -1,3 +1,4 @@
+using TMPro;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -14,7 +15,7 @@ public class Bowl : MonoBehaviour
     [SerializeField] private Transform body;
     [Tooltip("Where food lands, just above the body.")]
     [SerializeField] private Transform receivePoint;
-    [SerializeField] private TextMesh label;
+    [SerializeField] private TMP_Text label;
 
     [Header("Look")]
     [Tooltip("Colour of a bowl with no orders left.")]

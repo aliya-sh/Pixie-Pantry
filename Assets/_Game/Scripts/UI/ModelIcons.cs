@@ -1,0 +1,111 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+/// <summary>
+/// Turns 3D models into small UI pictures at runtime: each ingredient's model becomes the
+/// icon on the Order Board, and Queen Mirabel's head becomes Pip's portrait. A hidden
+/// "photo studio" (a camera far away from the board) photographs the model once into a
+/// texture; the result is cached, so every icon is made only once per session.
+/// The icons always match the real models, with no extra image files.
+/// </summary>
+public static class ModelIcons
+{
+    private const int Size = 160;                                          // icon texture size in pixels
+    private static readonly Vector3 Studio = new Vector3(5000f, 0f, 5000f); // far outside the main camera's view
+
+    private static readonly Dictionary<Object, Sprite> Cache = new Dictionary<Object, Sprite>();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ClearCache()
+    {
+        foreach (Sprite s in Cache.Values)
+        {
+            if (s == null) continue;
+            Object.Destroy(s.texture);
+            Object.Destroy(s);
+        }
+        Cache.Clear();
+    }
+
+    /// <summary>Icon of an ingredient: its model, or its greybox shape in its colour.</summary>
+    public static Sprite Ingredient(IngredientType type, Material baseMaterial)
+    {
+        if (type == null) return null;
+        if (Cache.TryGetValue(type, out Sprite cached) && cached != null) return cached;
+
+        Ingredient item = global::Ingredient.Create(type, baseMaterial, 1f, 0, 0f);
+        item.enabled = false; // it is only posing for the photo
+        Sprite sprite = Photograph(item.gameObject, new Vector3(0f, 0.75f, -1f), Vector3.zero, 0.62f);
+        Object.Destroy(item.gameObject);
+        Cache[type] = sprite;
+        return sprite;
+    }
+
+    /// <summary>A head-and-shoulders portrait of a character model (Pip / Queen Mirabel).</summary>
+    public static Sprite Portrait(GameObject characterPrefab)
+    {
+        if (characterPrefab == null) return null;
+        if (Cache.TryGetValue(characterPrefab, out Sprite cached) && cached != null) return cached;
+
+        var holder = new GameObject("Portrait Model");
+        // Fit to 1 unit tall, standing on the ground, turned to face the camera.
+        ModelFit.Spawn(characterPrefab, holder.transform, 1f, true, new Vector3(0f, 180f, 0f), false);
+        Sprite sprite = Photograph(holder, new Vector3(0f, 0.78f, -1.4f), new Vector3(0f, 0.74f, 0f), 0.3f);
+        Object.Destroy(holder);
+        Cache[characterPrefab] = sprite;
+        return sprite;
+    }
+
+    /// <summary>
+    /// Puts 'subject' in the studio, points a camera at it from 'cameraOffset', renders one
+    /// frame into a RenderTexture and copies it into a Texture2D sprite.
+    /// </summary>
+    private static Sprite Photograph(GameObject subject, Vector3 cameraOffset, Vector3 lookOffset, float orthoSize)
+    {
+        subject.transform.position = Studio;
+
+        var camGo = new GameObject("Icon Camera");
+        Camera cam = camGo.AddComponent<Camera>();
+        cam.enabled = false; // renders only when asked
+        cam.orthographic = true;
+        cam.orthographicSize = orthoSize;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        // Transparent background; if the pipeline drops alpha, the cream matches the UI cards anyway.
+        Color bg = UITheme.Active.Panel;
+        cam.backgroundColor = new Color(bg.r, bg.g, bg.b, 0f);
+        cam.nearClipPlane = 0.01f;
+        cam.farClipPlane = 10f;
+        camGo.transform.position = Studio + cameraOffset;
+        camGo.transform.LookAt(Studio + lookOffset);
+
+        RenderTexture rt = RenderTexture.GetTemporary(Size, Size, 24, RenderTextureFormat.ARGB32);
+        rt.antiAliasing = 4;
+        cam.targetTexture = rt;
+
+        // URP renders a single camera on request; the old Camera.Render() is the fallback.
+        var request = new UniversalRenderPipeline.SingleCameraRequest { destination = rt };
+        if (RenderPipeline.SupportsRenderRequest(cam, request)) RenderPipeline.SubmitRenderRequest(cam, request);
+        else cam.Render();
+
+        RenderTexture previous = RenderTexture.active;
+        RenderTexture.active = rt;
+        var tex = new Texture2D(Size, Size, TextureFormat.RGBA32, false)
+        {
+            wrapMode = TextureWrapMode.Clamp,
+            hideFlags = HideFlags.DontUnloadUnusedAsset
+        };
+        tex.ReadPixels(new Rect(0, 0, Size, Size), 0, 0);
+        tex.Apply();
+        RenderTexture.active = previous;
+
+        cam.targetTexture = null;
+        RenderTexture.ReleaseTemporary(rt);
+        Object.Destroy(camGo);
+
+        Sprite sprite = Sprite.Create(tex, new Rect(0, 0, Size, Size), new Vector2(0.5f, 0.5f), 100f);
+        sprite.hideFlags = HideFlags.DontUnloadUnusedAsset;
+        return sprite;
+    }
+}

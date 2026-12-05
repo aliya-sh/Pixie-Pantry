@@ -1,88 +1,91 @@
 using System.Collections;
+using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// The on-screen interface: top bar (level, timer, loop count, compost, orders), the hint,
-/// Restart / Next buttons and the win/lose result screen.
-/// It sits on the Canvas and builds its own UI in Awake, so the scene only needs a Canvas
-/// with this component. Layout numbers are reference pixels for a 1080x1920 CanvasScaler.
+/// The in-game interface, styled like the Pixie Pantry mockup and built in code with the
+/// UI kit (UIFactory + UITheme, TextMeshPro):
+///   top bar     level badge · Loop pill · coins pill · pause button
+///   Order Board Pip (Queen Mirabel) + level name + "Orders 2/8 · Next:" with food icons,
+///               and Pip's hint as a speech line
+///   in the loop "Compost Pot unlocks in Level 3" tag (levels without Freshness)
+///   bottom      Restart · Shelf (Enchanted Shelf upgrade)
+///   pop-ups     result screen (stars, coins) and pause screen
+/// The game world (3D bowls with their labels, crates, loop) is the one from Assignment 3.
+/// Text hierarchy: Bold (Fredoka Bold) for names, numbers and buttons; Medium for sentences.
 /// </summary>
 public class HUD : MonoBehaviour
 {
     [Header("References")]
     [SerializeField] private GameplayManager manager;
-    [Tooltip("Empty = Unity's built-in font.")]
-    [SerializeField] private Font font;
+    [Tooltip("Queen Mirabel's model, photographed for Pip's portrait. Empty = a hat icon.")]
+    [SerializeField] private GameObject pipModel;
+    [Tooltip("Material for greybox ingredient icons (when an ingredient has no model).")]
+    [SerializeField] private Material ingredientMaterial;
+    [Tooltip("The compost pot: the \"unlocks in Level 3\" tag is pinned over it.")]
+    [SerializeField] private Transform compostAnchor;
 
-    [Header("Colours")]
-    [SerializeField] private Color barColor = new Color(0.17f, 0.14f, 0.31f, 0.95f);
-    [SerializeField] private Color barTextColor = Color.white;
-    [SerializeField] private Color barSubtleColor = new Color(0.82f, 0.78f, 0.95f); // orders line
-    [SerializeField] private Color warnColor = new Color(1f, 0.75f, 0.2f);  // loop at 80% or more
-    [SerializeField] private Color fullColor = new Color(1f, 0.35f, 0.35f); // loop full
-    [SerializeField] private Color hintColor = new Color(0.25f, 0.2f, 0.35f);
-    [SerializeField] private Color buttonColor = new Color(0.93f, 0.45f, 0.62f);
-    [SerializeField] private Color buttonTextColor = Color.white;
-    [SerializeField] private Color overlayColor = new Color(0.1f, 0.06f, 0.2f, 0.7f);
-    [SerializeField] private Color panelColor = new Color(1f, 0.97f, 0.91f);
-    [SerializeField] private Color panelTextColor = new Color(0.2f, 0.16f, 0.3f);
-    [SerializeField] private Color winHeaderColor = new Color(0.93f, 0.45f, 0.62f);
-    [SerializeField] private Color loseHeaderColor = new Color(0.45f, 0.36f, 0.62f);
-    [SerializeField] private Color starOnColor = new Color(1f, 0.78f, 0.2f);
-    [SerializeField] private Color starOffColor = new Color(0.86f, 0.82f, 0.76f);
+    [Header("Layout (reference pixels, 1080 × 1920)")]
+    [SerializeField, Min(0f)] private float margin = 32f;
+    [SerializeField, Min(0f)] private float topY = 28f;
+    [SerializeField, Min(1f)] private float pillHeight = 88f;
+    [SerializeField, Min(0f)] private float pillGap = 14f;
+    [SerializeField, Min(0f)] private float boardTop = 136f;
+    [SerializeField, Min(1f)] private float portraitSize = 88f;
+    [SerializeField, Min(0f)] private float boardPadding = 22f;
+    [SerializeField, Min(1f)] private float speechMinHeight = 74f;
+    [SerializeField, Min(1f)] private float nextIconSize = 40f;
+    [SerializeField, Min(1f)] private float bottomButtonHeight = 112f;
 
-    [Header("Top bar (reference pixels)")]
-    [SerializeField, Min(0)] private float barHeight = 250f;
-    [SerializeField, Min(0)] private float margin = 36f;
-    [SerializeField] private float titleRowY = 26f;   // distance from the top of the bar
-    [SerializeField] private float statusRowY = 100f;
-    [SerializeField] private float ordersRowY = 172f;
-    [SerializeField, Min(1)] private int titleSize = 46;   // biggest + bold: what level am I on?
-    [SerializeField, Min(1)] private int timerSize = 46;
-    [SerializeField, Min(1)] private int statusSize = 38;  // loop / compost: the danger meters
-    [SerializeField, Min(1)] private int ordersSize = 32;  // smallest: extra information
-    [SerializeField, Min(1)] private float timerWidth = 220f;
-    [Tooltip("Loop count turns amber at this fraction of capacity.")]
+    [Header("Behaviour")]
+    [Tooltip("The Loop pill turns amber at this fraction of the loop.")]
     [SerializeField, Range(0f, 1f)] private float warnFraction = 0.8f;
 
-    [Header("Hint and buttons")]
-    [SerializeField] private float hintY = 180f;
-    [SerializeField, Min(1)] private float hintWidth = 1000f;
-    [SerializeField, Min(1)] private int hintSize = 34;
-    [SerializeField] private Vector2 buttonSize = new Vector2(320f, 110f);
-    [SerializeField, Min(0)] private float buttonMargin = 40f;
-    [SerializeField, Min(1)] private int buttonTextSize = 42;
-
     [Header("Result screen")]
-    [SerializeField] private Vector2 panelSize = new Vector2(880f, 820f);
-    [SerializeField, Min(1)] private float headerHeight = 150f;
-    [SerializeField, Min(1)] private int resultTitleSize = 66;
-    [SerializeField, Min(1)] private int resultSubtitleSize = 36;
-    [SerializeField, Min(1)] private int resultBodySize = 42;
-    [SerializeField, Min(1)] private int resultTipSize = 34;
-    [SerializeField, Min(1)] private float starSize = 150f;
-    [SerializeField, Min(0)] private float starGap = 190f;
-    [Tooltip("Seconds between each star popping in.")]
-    [SerializeField, Min(0)] private float starDelay = 0.25f;
-    [SerializeField, Min(0.01f)] private float starPopTime = 0.3f;
-    [Tooltip("Restart/Next sit this far left/right of the panel centre.")]
-    [SerializeField] private float resultButtonOffset = 200f;
-    [SerializeField] private float resultButtonBottom = 50f;
+    [SerializeField] private Vector2 resultSize = new Vector2(900f, 1010f);
+    [SerializeField] private Vector2 bannerSize = new Vector2(780f, 140f);
+    [SerializeField, Min(1f)] private float starSize = 150f;
+    [SerializeField, Min(0f)] private float starGap = 190f;
+    [Tooltip("The middle star is bigger and higher, like a podium.")]
+    [SerializeField, Min(1f)] private float middleStarScale = 1.2f;
+    [SerializeField, Min(0f)] private float starDelay = 0.22f;
+    [SerializeField, Min(0.01f)] private float coinCountTime = 0.8f;
 
-    private Text levelText, timerText, loopText, compostText, ordersText, hintText;
-    private GameObject bottomButtons;
-    private GameObject resultPanel;
-    private Image resultHeader;
-    private Text resultTitle, resultSubtitle, resultBody, resultTip;
+    private UITheme theme;
+    private Camera cam;
+    private Canvas canvas;
+
+    // top bar
+    private RectTransform badge, loopPill, coinPill;
+    private Image badgeFace, badgeLip, loopIcon;
+    private TextMeshProUGUI badgeText, loopText, coinText;
+    // order board
+    private RectTransform board, speech, nextIcons;
+    private TextMeshProUGUI boardTitle, boardSubtitle, speechText;
+    // in the loop
+    private RectTransform compostTag;
+    // bottom
+    private GameObject bottomBar;
+    private Button shelfButton;
+    // pop-ups
+    private UIPanel resultPanel, pausePanel;
+    private Image bannerFace, bannerLip;
+    private TextMeshProUGUI resultTitle, resultLevel, resultCoins, resultStats, resultTip;
+    private RectTransform resultCoinRow;
     private Image[] stars;
     private Button resultRestart, resultNext;
-    private Button bottomNext;
-    private string levelTitle = "";
+
+    private PuzzleLevel level;
+
+    private float FullWidth => 1080f - 2f * margin;
 
     private void Awake()
     {
-        if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        theme = UITheme.Active;
+        cam = Camera.main; // found once, never in Update
+        canvas = GetComponentInParent<Canvas>();
         if (manager == null)
         {
             Debug.LogError("HUD: the GameplayManager reference is empty, so the buttons can't work.", this);
@@ -90,220 +93,412 @@ public class HUD : MonoBehaviour
             return;
         }
         BuildTopBar();
+        BuildBoard();
+        BuildCompostTag();
         BuildBottom();
-        BuildResultPanel();
+        BuildResult();
+        BuildPause();
     }
 
     private void OnEnable()
     {
         GameEvents.LoopCountChanged += OnLoopCountChanged;
-        GameEvents.CompostChanged += OnCompostChanged;
+        GameManager.Instance.CoinsChanged += OnCoinsChanged;
     }
 
     private void OnDisable()
     {
         GameEvents.LoopCountChanged -= OnLoopCountChanged;
-        GameEvents.CompostChanged -= OnCompostChanged;
+        GameManager.Instance.CoinsChanged -= OnCoinsChanged;
     }
 
-    // ---------- Building the UI ----------
+    // =====================================================================
+    // Building
+    // =====================================================================
+
+    private static readonly Vector2 TopLeft = new Vector2(0f, 1f);
+    private static readonly Vector2 TopRight = new Vector2(1f, 1f);
+
+    /// <summary>A pill: a card with fully round ends and no shadow (top bar items).</summary>
+    private (RectTransform root, RectTransform face) Pill(string name, Color face, Color shade)
+    {
+        (RectTransform root, RectTransform faceRect) = UIFactory.Card(name, transform, face, shade, false);
+        // A huge corner radius is clamped to half the height, which gives round ends.
+        foreach (Image img in root.GetComponentsInChildren<Image>())
+            img.pixelsPerUnitMultiplier = UISprites.RoundedRadius / 999f;
+        return (root, faceRect);
+    }
 
     private void BuildTopBar()
     {
-        Image bar = UIBuilder.CreateImage("Top Bar", transform, barColor, false);
-        RectTransform rt = bar.rectTransform;
-        rt.anchorMin = new Vector2(0f, 1f);
-        rt.anchorMax = new Vector2(1f, 1f);
-        rt.pivot = new Vector2(0.5f, 1f);
-        rt.anchoredPosition = Vector2.zero;
-        rt.sizeDelta = new Vector2(0f, barHeight);
+        // Level badge (its width is set in Init when the text is known)
+        (RectTransform badgeRoot, RectTransform badgeFaceRect) = Pill("Level Badge", theme.Ink, Color.Lerp(theme.Ink, Color.black, 0.35f));
+        badge = badgeRoot;
+        badgeFace = badgeFaceRect.GetComponent<Image>();
+        badgeLip = badge.Find("Lip").GetComponent<Image>();
+        badgeText = UIFactory.Text("Text", badgeFaceRect, "Level 1", theme.SmallSize + 4f, theme.InkOnColor, TextAlignmentOptions.Center, true);
+        UIFactory.Stretch(badgeText.rectTransform);
+        badgeText.textWrappingMode = TextWrappingModes.NoWrap;
 
-        // Three rows, biggest first (visual hierarchy):
-        //   1. level name (bold)                     timer (bold)
-        //   2. Loop 7/9                              Compost 1/3
-        //   3. Orders left ... Next ...  (smaller, softer colour)
-        Vector2 left = new Vector2(0f, 1f), right = new Vector2(1f, 1f);
-        float fullWidth = 1080f - 2f * margin;
-        float halfWidth = fullWidth / 2f;
+        // Loop pill: loop icon + "Loop 0/12"
+        (RectTransform loopRoot, RectTransform loopFace) = Pill("Loop Pill", theme.Panel, theme.PanelShade);
+        loopPill = loopRoot;
+        loopIcon = UIFactory.Icon("Icon", loopFace, UISprites.Loop, theme.Primary, 40f);
+        UIFactory.Place(loopIcon.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(24f, 0f), loopIcon.rectTransform.sizeDelta);
+        loopText = UIFactory.Text("Text", loopFace, "Loop 0/0", theme.SmallSize + 2f, theme.Ink, TextAlignmentOptions.MidlineLeft, true);
+        UIFactory.Stretch(loopText.rectTransform);
+        loopText.rectTransform.offsetMin = new Vector2(76f, 0f);
+        loopText.textWrappingMode = TextWrappingModes.NoWrap;
 
-        levelText = BarLabel("Level", bar.transform, titleSize, FontStyle.Bold, TextAnchor.UpperLeft, left,
-            new Vector2(margin, -titleRowY), new Vector2(fullWidth - timerWidth, titleSize + 14f), barTextColor);
-        timerText = BarLabel("Timer", bar.transform, timerSize, FontStyle.Bold, TextAnchor.UpperRight, right,
-            new Vector2(-margin, -titleRowY), new Vector2(timerWidth, timerSize + 14f), barTextColor);
-        loopText = BarLabel("Loop", bar.transform, statusSize, FontStyle.Bold, TextAnchor.UpperLeft, left,
-            new Vector2(margin, -statusRowY), new Vector2(halfWidth, statusSize + 14f), barTextColor);
-        compostText = BarLabel("Compost", bar.transform, statusSize, FontStyle.Bold, TextAnchor.UpperRight, right,
-            new Vector2(-margin, -statusRowY), new Vector2(halfWidth, statusSize + 14f), barTextColor);
-        ordersText = BarLabel("Orders", bar.transform, ordersSize, FontStyle.Normal, TextAnchor.UpperLeft, left,
-            new Vector2(margin, -ordersRowY), new Vector2(fullWidth, ordersSize + 14f), barSubtleColor);
+        // Coins pill: coin + total coins
+        (RectTransform coinRoot, RectTransform coinFace) = Pill("Coins Pill", theme.Panel, theme.PanelShade);
+        coinPill = coinRoot;
+        coinText = UIFactory.CoinLabel("Coins", coinFace, theme.SmallSize + 2f, theme.Ink);
+        RectTransform coinLabel = (RectTransform)coinText.transform.parent;
+        UIFactory.Stretch(coinLabel);
+        coinLabel.offsetMin = new Vector2(22f, 0f);
+        coinText.text = GameManager.Instance.Coins.ToString();
+
+        // Pause button (square-ish, purple)
+        Button pause = UIFactory.Button("Pause", transform, "", ButtonStyle.Purple, UISprites.Pause, 36f);
+        UIFactory.Place((RectTransform)pause.transform, TopRight, TopRight, new Vector2(-margin, -topY), new Vector2(pillHeight + 4f, pillHeight + 4f));
+        pause.onClick.AddListener(manager.Pause);
     }
 
-    /// <summary>A single-line bar label: it never wraps, so it can't spill into the row below.</summary>
-    private Text BarLabel(string name, Transform parent, int size, FontStyle style, TextAnchor align,
-        Vector2 anchor, Vector2 pos, Vector2 boxSize, Color color)
+    /// <summary>Lays the pills out left to right (their widths follow their text).</summary>
+    private void LayoutPills()
     {
-        Text t = UIBuilder.CreateText(name, parent, font, size, color, align);
-        t.fontStyle = style;
-        t.horizontalOverflow = HorizontalWrapMode.Overflow;
-        t.verticalOverflow = VerticalWrapMode.Overflow;
-        UIBuilder.Place(t.rectTransform, anchor, anchor, pos, boxSize);
-        return t;
+        float x = margin;
+        foreach (RectTransform pill in new[] { badge, loopPill, coinPill })
+        {
+            float width = PillWidth(pill);
+            UIFactory.Place(pill, TopLeft, TopLeft, new Vector2(x, -topY), new Vector2(width, pillHeight));
+            x += width + pillGap;
+        }
+    }
+
+    private float PillWidth(RectTransform pill)
+    {
+        if (pill == badge) return badgeText.GetPreferredValues(badgeText.text).x + 56f;
+        if (pill == loopPill) return loopText.GetPreferredValues("Loop 00/00").x + 100f; // room for 2-digit counts
+        return coinText.GetPreferredValues("00000").x + 96f;
+    }
+
+    private void BuildBoard()
+    {
+        (RectTransform boardRoot, RectTransform face) = UIFactory.PanelCard("Order Board", transform);
+        board = boardRoot;
+
+        // Pip's portrait in a lilac circle
+        Image ring = UIFactory.Icon("Pip Circle", face, UISprites.Circle, Color.Lerp(theme.Purple, Color.white, 0.6f), portraitSize);
+        UIFactory.Place(ring.rectTransform, TopLeft, TopLeft, new Vector2(boardPadding, -boardPadding), ring.rectTransform.sizeDelta);
+        Sprite pip = ModelIcons.Portrait(pipModel);
+        Image portrait = UIFactory.Icon("Pip", ring.rectTransform, pip != null ? pip : UISprites.Hat,
+            pip != null ? Color.white : theme.Purple, portraitSize * (pip != null ? 1f : 0.7f));
+        UIFactory.Place(portrait.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, portrait.rectTransform.sizeDelta);
+
+        // Level name (bold, the biggest text) and the orders line under it
+        float textX = boardPadding + portraitSize + 20f;
+        boardTitle = UIFactory.Text("Level Name", face, "", theme.HeadingSize * 0.9f, theme.Ink, TextAlignmentOptions.TopLeft, true);
+        PlaceTopLeft(boardTitle.rectTransform, textX, -boardPadding + 2f, FullWidth - textX - boardPadding, 54f);
+        boardTitle.textWrappingMode = TextWrappingModes.NoWrap;
+        boardTitle.overflowMode = TextOverflowModes.Ellipsis;
+
+        boardSubtitle = UIFactory.Text("Orders", face, "", theme.SmallSize, theme.InkSoft, TextAlignmentOptions.TopLeft, false);
+        PlaceTopLeft(boardSubtitle.rectTransform, textX, -boardPadding - 52f, 560f, 40f);
+        boardSubtitle.textWrappingMode = TextWrappingModes.NoWrap;
+
+        nextIcons = UIFactory.Rect("Next Icons", face);
+        HorizontalLayoutGroup icons = nextIcons.gameObject.AddComponent<HorizontalLayoutGroup>();
+        icons.spacing = 4f;
+        icons.childControlWidth = false;
+        icons.childControlHeight = false;
+        icons.childForceExpandWidth = false;
+        icons.childAlignment = TextAnchor.MiddleLeft;
+
+        // Pip's speech line: the level hint in a soft lilac box inside the board
+        Image box = UIFactory.Rounded("Pip Says", face, Color.Lerp(theme.Purple, Color.white, 0.86f), theme.CornerRadius * 0.7f, false);
+        speech = box.rectTransform;
+        speechText = UIFactory.Text("Text", speech, "", theme.SmallSize, theme.Ink, TextAlignmentOptions.MidlineLeft, false);
+        UIFactory.Stretch(speechText.rectTransform);
+        speechText.rectTransform.offsetMin = new Vector2(22f, 10f);
+        speechText.rectTransform.offsetMax = new Vector2(-22f, -10f);
+    }
+
+    private static void PlaceTopLeft(RectTransform rt, float x, float y, float width, float height) =>
+        UIFactory.Place(rt, TopLeft, TopLeft, new Vector2(x, y), new Vector2(width, height));
+
+    private void BuildCompostTag()
+    {
+        // "Compost Pot unlocks in Level 3", shown over the pot's spot in levels without Freshness
+        (RectTransform tagRoot, RectTransform tagFace) = UIFactory.Card("Compost Lock", transform,
+            new Color(theme.Panel.r, theme.Panel.g, theme.Panel.b, 0.8f),
+            new Color(theme.Locked.r, theme.Locked.g, theme.Locked.b, 0.6f), false);
+        compostTag = tagRoot;
+        Image lockIcon = UIFactory.Icon("Lock", tagFace, UISprites.Lock, theme.InkSoft, 32f);
+        UIFactory.Place(lockIcon.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(18f, 0f), lockIcon.rectTransform.sizeDelta);
+        TextMeshProUGUI tagText = UIFactory.Text("Text", tagFace, "", theme.SmallSize * 0.85f, theme.InkSoft, TextAlignmentOptions.MidlineLeft, false);
+        UIFactory.Stretch(tagText.rectTransform);
+        tagText.rectTransform.offsetMin = new Vector2(58f, 0f);
+        tagText.textWrappingMode = TextWrappingModes.NoWrap;
     }
 
     private void BuildBottom()
     {
-        // The hint's bottom edge sits at hintY, just above the buttons, so they never overlap.
-        hintText = UIBuilder.CreateText("Hint", transform, font, hintSize, hintColor, TextAnchor.LowerCenter);
-        UIBuilder.Place(hintText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0f, hintY), new Vector2(hintWidth, 120f));
+        RectTransform bar = UIFactory.Rect("Bottom Buttons", transform);
+        UIFactory.Stretch(bar);
+        bottomBar = bar.gameObject;
+        float width = (FullWidth - 24f) / 2f;
 
-        // One parent for both buttons, so they can be hidden together behind the result screen.
-        bottomButtons = new GameObject("Bottom Buttons", typeof(RectTransform));
-        bottomButtons.transform.SetParent(transform, false);
-        UIBuilder.Stretch((RectTransform)bottomButtons.transform);
-
-        Button restart = MakeButton("Restart Button", bottomButtons.transform, "Restart");
-        UIBuilder.Place((RectTransform)restart.transform, Vector2.zero, Vector2.zero,
-            new Vector2(buttonMargin, buttonMargin), buttonSize);
+        Button restart = UIFactory.Button("Restart", bar, "Restart", ButtonStyle.Light, UISprites.Restart, theme.BodySize);
+        UIFactory.Place((RectTransform)restart.transform, Vector2.zero, Vector2.zero, new Vector2(margin, margin), new Vector2(width, bottomButtonHeight));
         restart.onClick.AddListener(manager.Restart);
 
-        Button next = MakeButton("Next Button", bottomButtons.transform, "Next level");
-        bottomNext = next;
-        UIBuilder.Place((RectTransform)next.transform, new Vector2(1f, 0f), new Vector2(1f, 0f),
-            new Vector2(-buttonMargin, buttonMargin), buttonSize);
-        next.onClick.AddListener(manager.NextLevel);
+        shelfButton = UIFactory.Button("Shelf", bar, "Shelf", ButtonStyle.Light, UISprites.Shelf, theme.BodySize);
+        UIFactory.Place((RectTransform)shelfButton.transform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-margin, margin), new Vector2(width, bottomButtonHeight));
     }
 
-    private Button MakeButton(string name, Transform parent, string label)
+    private void BuildResult()
     {
-        Button b = UIBuilder.CreateButton(name, parent, font, label, buttonTextSize, buttonColor, buttonTextColor);
-        b.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
-        return b;
-    }
+        resultPanel = UIFactory.Overlay("Result Screen", transform);
+        (RectTransform card, RectTransform face) = UIFactory.PanelCard("Card", resultPanel.transform);
+        UIFactory.Place(card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 30f), resultSize);
+        resultPanel.SetContent(card);
 
-    private void BuildResultPanel()
-    {
-        // Full-screen dark overlay. It DOES catch taps, so nothing behind it can be pressed.
-        Image overlay = UIBuilder.CreateImage("Result Screen", transform, overlayColor, true);
-        UIBuilder.Stretch(overlay.rectTransform);
-        resultPanel = overlay.gameObject;
+        // Banner across the top edge of the card, like a ribbon.
+        (RectTransform banner, RectTransform bannerFaceRect) = UIFactory.Card("Banner", face, theme.Primary, theme.PrimaryShade);
+        UIFactory.Place(banner, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), bannerSize);
+        bannerFace = bannerFaceRect.GetComponent<Image>();
+        bannerLip = banner.Find("Lip").GetComponent<Image>();
+        resultTitle = UIFactory.Text("Title", bannerFaceRect, "", theme.TitleSize * 0.92f, theme.InkOnColor, TextAlignmentOptions.Center, true);
+        UIFactory.Stretch(resultTitle.rectTransform);
+        resultTitle.textWrappingMode = TextWrappingModes.NoWrap;
 
-        Image box = UIBuilder.CreateImage("Box", overlay.transform, panelColor, true);
-        UIBuilder.Place(box.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, panelSize);
+        resultLevel = Row(face, "Level Name", theme.BodySize, theme.InkSoft, true, -110f, 50f);
 
-        // Coloured header band with the big title.
-        resultHeader = UIBuilder.CreateImage("Header", box.transform, winHeaderColor, false);
-        UIBuilder.Place(resultHeader.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            Vector2.zero, new Vector2(panelSize.x, headerHeight));
-        resultTitle = PanelText("Title", resultHeader.transform, resultTitleSize, FontStyle.Bold, Color.white);
-        UIBuilder.Stretch(resultTitle.rectTransform);
-
-        float y = -headerHeight - 30f; // working down from the header
-        resultSubtitle = PanelText("Level Name", box.transform, resultSubtitleSize, FontStyle.Normal, panelTextColor);
-        PlaceInBox(resultSubtitle.rectTransform, y, resultSubtitleSize + 20f);
-        y -= resultSubtitleSize + 40f;
-
-        // Three stars in a row (hidden on a loss).
         stars = new Image[3];
         for (int i = 0; i < stars.Length; i++)
         {
-            stars[i] = UIBuilder.CreateImage($"Star {i + 1}", box.transform, starOffColor, false);
-            stars[i].sprite = StarSprite.Get();
-            stars[i].preserveAspect = true;
-            UIBuilder.Place(stars[i].rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2((i - 1) * starGap, y), new Vector2(starSize, starSize));
+            float size = i == 1 ? starSize * middleStarScale : starSize;
+            stars[i] = UIFactory.Icon($"Star {i + 1}", face, UISprites.Star, theme.Locked, size);
+            float y = i == 1 ? -265f : -290f;
+            UIFactory.Place(stars[i].rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
+                new Vector2((i - 1) * starGap, y), new Vector2(size, size));
         }
-        float bodyY = y - starSize - 30f;
 
-        resultBody = PanelText("Body", box.transform, resultBodySize, FontStyle.Bold, panelTextColor);
-        PlaceInBox(resultBody.rectTransform, bodyY, resultBodySize * 2.6f);
+        // Coins earned: coin icon + "+52", counted up from 0.
+        resultCoinRow = UIFactory.Rect("Coins", face);
+        UIFactory.Place(resultCoinRow, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -440f), new Vector2(320f, 80f));
+        resultCoins = UIFactory.CoinLabel("Coin Label", resultCoinRow, theme.TitleSize * 0.85f, theme.GoldShade);
+        UIFactory.Stretch((RectTransform)resultCoins.transform.parent);
 
-        resultTip = PanelText("Tip", box.transform, resultTipSize, FontStyle.Normal, panelTextColor);
-        PlaceInBox(resultTip.rectTransform, bodyY - resultBodySize * 2.6f - 10f, resultTipSize * 2.6f);
+        resultStats = Row(face, "Stats", theme.BodySize, theme.Ink, true, -525f, 50f);
+        resultTip = Row(face, "Tip", theme.SmallSize, theme.InkSoft, false, -590f, 90f);
 
-        resultRestart = MakeButton("Restart", box.transform, "Restart");
+        resultRestart = UIFactory.Button("Retry", face, "Retry", ButtonStyle.Secondary, UISprites.Restart);
         resultRestart.onClick.AddListener(manager.Restart);
-        resultNext = MakeButton("Next", box.transform, "Next level");
+        resultNext = UIFactory.Button("Next", face, "Next", ButtonStyle.Primary, UISprites.Next);
         resultNext.onClick.AddListener(manager.NextLevel);
 
-        resultPanel.SetActive(false);
+        resultPanel.HideInstant();
     }
 
-    private Text PanelText(string name, Transform parent, int size, FontStyle style, Color color)
+    private void BuildPause()
     {
-        Text t = UIBuilder.CreateText(name, parent, font, size, color, TextAnchor.MiddleCenter);
-        t.fontStyle = style;
+        pausePanel = UIFactory.Overlay("Pause Screen", transform);
+        (RectTransform card, RectTransform face) = UIFactory.PanelCard("Card", pausePanel.transform);
+        UIFactory.Place(card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 700f));
+        pausePanel.SetContent(card);
+
+        (RectTransform banner, RectTransform bannerFaceRect) = UIFactory.Card("Banner", face, theme.Purple, theme.PurpleShade);
+        UIFactory.Place(banner, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), new Vector2(560f, 130f));
+        TextMeshProUGUI title = UIFactory.Text("Title", bannerFaceRect, "Paused", theme.TitleSize * 0.9f, theme.InkOnColor, TextAlignmentOptions.Center, true);
+        UIFactory.Stretch(title.rectTransform);
+
+        Button resume = UIFactory.Button("Resume", face, "Resume", ButtonStyle.Secondary, UISprites.Play);
+        UIFactory.Place((RectTransform)resume.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -140f), new Vector2(540f, theme.ButtonHeight));
+        resume.onClick.AddListener(() => { pausePanel.Hide(); manager.Resume(); });
+
+        Button restart = UIFactory.Button("Restart", face, "Restart", ButtonStyle.Light, UISprites.Restart);
+        UIFactory.Place((RectTransform)restart.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -290f), new Vector2(540f, theme.ButtonHeight));
+        restart.onClick.AddListener(manager.Restart);
+
+        Button menu = UIFactory.Button("Menu", face, "Main menu", ButtonStyle.Light, UISprites.Home);
+        UIFactory.Place((RectTransform)menu.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -440f), new Vector2(540f, theme.ButtonHeight));
+        menu.onClick.AddListener(() => GameManager.Instance.GoToMenu());
+
+        pausePanel.HideInstant();
+    }
+
+    /// <summary>A centred line of text across the result card, 'top' pixels below its top edge.</summary>
+    private TextMeshProUGUI Row(RectTransform parent, string name, float size, Color color, bool bold, float top, float height)
+    {
+        TextMeshProUGUI t = UIFactory.Text(name, parent, "", size, color, TextAlignmentOptions.Center, bold);
+        UIFactory.Place(t.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, top),
+            new Vector2(resultSize.x - 120f, height));
         return t;
     }
 
-    /// <summary>Full-width (minus padding) row in the result box, 'top' pixels below its top edge.</summary>
-    private void PlaceInBox(RectTransform rt, float top, float height)
+    // =====================================================================
+    // Called by GameplayManager
+    // =====================================================================
+
+    /// <summary>Fills the HUD for a level.</summary>
+    public void Init(int levelIndex, PuzzleLevel puzzle, bool canGoNext)
     {
-        UIBuilder.Place(rt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, top),
-            new Vector2(panelSize.x - 2f * margin, height));
+        level = puzzle;
+
+        // Badge: "Level 5 · Boss", in the level's own colour if it has one.
+        badgeText.text = string.IsNullOrEmpty(puzzle.BadgeLabel)
+            ? $"Level {levelIndex + 1}" : $"Level {levelIndex + 1} · {puzzle.BadgeLabel}";
+        Color badgeColor = puzzle.BadgeColor.a > 0f ? puzzle.BadgeColor : theme.Ink;
+        badgeFace.color = badgeColor;
+        badgeLip.color = Color.Lerp(badgeColor, Color.black, 0.35f);
+        LayoutPills();
+
+        // Order Board: name, then Pip's hint in the speech box; the board grows to fit it.
+        boardTitle.text = puzzle.LevelName;
+        float headerHeight = boardPadding * 2f + portraitSize;
+        float boardHeight = headerHeight;
+        bool hasHint = !string.IsNullOrEmpty(puzzle.Hint);
+        speech.gameObject.SetActive(hasHint);
+        if (hasHint)
+        {
+            speechText.text = $"<b>Pip:</b> {puzzle.Hint}";
+            float textWidth = FullWidth - boardPadding * 2f - 44f;
+            float h = Mathf.Max(speechMinHeight, speechText.GetPreferredValues(speechText.text, textWidth, 0f).y + 24f);
+            speech.anchorMin = new Vector2(0f, 1f);
+            speech.anchorMax = new Vector2(1f, 1f);
+            speech.pivot = new Vector2(0.5f, 1f);
+            speech.offsetMin = new Vector2(boardPadding, -headerHeight - h + boardPadding * 0.4f);
+            speech.offsetMax = new Vector2(-boardPadding, -headerHeight + boardPadding * 0.4f);
+            boardHeight += h;
+        }
+        UIFactory.Place(board, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -boardTop),
+            new Vector2(FullWidth, boardHeight + theme.ShadeDepth));
+
+        // No Freshness yet: show which level unlocks the Compost Pot.
+        bool freshness = puzzle.MaxLaps > 0;
+        int unlockLevel = FirstFreshnessLevel();
+        compostTag.gameObject.SetActive(!freshness && unlockLevel > 0);
+        if (compostTag.gameObject.activeSelf)
+        {
+            TMP_Text t = compostTag.GetComponentInChildren<TMP_Text>();
+            t.text = $"Compost Pot unlocks in Level {unlockLevel}";
+            PinToWorld(compostTag, compostAnchor, new Vector2(t.GetPreferredValues(t.text).x + 82f, 60f));
+        }
+
+        // Enchanted Shelf (A4-5): locked until bought in the shop.
+        int shelfLevel = GameManager.Instance.UpgradeLevel(UpgradeId.EnchantedShelf);
+        UIFactory.SetLabel(shelfButton, shelfLevel > 0 ? $"Shelf 0/{Mathf.Min(shelfLevel, 3)}" : "Shelf · locked");
+        UIFactory.SetInteractable(shelfButton, false);
+        if (shelfLevel == 0) SetButtonIcon(shelfButton, UISprites.Lock);
     }
 
-    private void PlaceResultButton(Button b, float x)
+    public void SetTime(float seconds) { } // like the mockup, no clock while playing; the time is on the result screen
+
+    /// <summary>"Orders 2/8 · Next:" plus pictures of the next orders, or "Fill all three bowls!".</summary>
+    public void SetOrders(int served, int total, IReadOnlyList<IngredientType> next)
     {
-        UIBuilder.Place((RectTransform)b.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(x, resultButtonBottom), buttonSize);
+        for (int i = nextIcons.childCount - 1; i >= 0; i--) Destroy(nextIcons.GetChild(i).gameObject);
+        int bowls = level != null ? level.OpenBowls : 0;
+        if (total <= bowls && served == 0)
+        {
+            boardSubtitle.text = $"Fill all {NumberWord(bowls)} bowls!";
+            return;
+        }
+        boardSubtitle.text = next.Count > 0 ? $"Orders {served}/{total} · Next:" : $"Orders {served}/{total} · Last orders!";
+        float x = boardPadding + portraitSize + 20f + boardSubtitle.GetPreferredValues(boardSubtitle.text).x + 10f;
+        PlaceTopLeft(nextIcons, x, -boardPadding - 50f, 200f, nextIconSize);
+        foreach (IngredientType type in next)
+            UIFactory.Icon(type.DisplayName, nextIcons, ModelIcons.Ingredient(type, ingredientMaterial), Color.white, nextIconSize);
     }
 
-    // ---------- Called by GameplayManager ----------
+    public void ShowPause() => pausePanel.Show();
 
-    /// <param name="canGoNext">False while the next level is still locked: the Next button greys out.</param>
-    public void Init(string title, string hint, bool showCompost, bool canGoNext)
+    public void ShowWin(int starCount, float time, int wilted, int coins, bool canGoNext)
     {
-        bottomNext.interactable = canGoNext;
-        levelTitle = title;
-        levelText.text = title;
-        hintText.text = hint;
-        compostText.gameObject.SetActive(showCompost);
-        SetTime(0f);
-    }
-
-    public void SetTime(float seconds) => timerText.text = $"{seconds:0.0}s";
-
-    public void SetOrders(int remaining, string next) =>
-        ordersText.text = remaining > 0
-            ? $"Orders left: {remaining}   Next: {next}"
-            : "Last orders: everything is in the bowls!";
-
-    public void ShowWin(int stars, float time, int wilted, int coins, bool canGoNext)
-    {
-        resultHeader.color = winHeaderColor;
-        resultTitle.text = "Order complete!";
-        resultSubtitle.text = levelTitle;
-        resultBody.text = $"+{coins} coins\nTime {time:0.0}s   Wilted {wilted}";
-        resultTip.text = stars < 3 ? "Faster serving earns more stars." : "A perfect feast!";
+        SetBanner("Order complete!", theme.Primary, theme.PrimaryShade);
+        resultLevel.text = level != null ? level.LevelName : "";
+        resultStats.text = $"Time {time:0.0}s   ·   Wilted {wilted}";
+        resultTip.text = starCount < 3 ? "Serve faster to earn more stars." : "A perfect feast!";
+        resultCoins.text = "+0";
         SetStarsVisible(true);
-        resultNext.gameObject.SetActive(canGoNext); // hidden after the last level
-        PlaceResultButton(resultRestart, canGoNext ? -resultButtonOffset : 0f);
-        PlaceResultButton(resultNext, resultButtonOffset);
+        LayoutResultButtons(canGoNext);
         OpenResult();
-        StartCoroutine(PopStars(stars));
+        StartCoroutine(Celebrate(starCount, coins));
     }
 
     public void ShowLose(LoseReason reason, string message, int coins)
     {
-        resultHeader.color = loseHeaderColor;
-        resultTitle.text = "Oh no!";
-        resultSubtitle.text = levelTitle;
-        resultBody.text = $"{message}\n+{coins} coins";
+        SetBanner("Oh no!", theme.Purple, theme.PurpleShade);
+        resultLevel.text = level != null ? level.LevelName : "";
+        resultStats.text = message;
         resultTip.text = reason == LoseReason.CompostFull
-            ? "Tip: serve food before it rides 3 laps."
+            ? "Tip: serve food before it rides too many laps."
             : "Tip: release only what the open bowls need.";
+        resultCoins.text = "+0";
         SetStarsVisible(false);
-        resultNext.gameObject.SetActive(false); // must clear the level to move on
-        PlaceResultButton(resultRestart, 0f);   // so Restart moves to the centre
+        LayoutResultButtons(false); // must clear the level to move on
         OpenResult();
+        StartCoroutine(UITween.CountUp(resultCoins, 0, coins, coinCountTime, "+{0}"));
     }
+
+    // =====================================================================
+    // Helpers
+    // =====================================================================
+
+    /// <summary>Puts a HUD element over a point in the 3D world (the camera never moves).</summary>
+    private void PinToWorld(RectTransform rt, Transform anchor, Vector2 size)
+    {
+        if (anchor == null || cam == null) return;
+        Vector2 screen = cam.WorldToScreenPoint(anchor.position);
+        RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)canvas.transform, screen, null, out Vector2 local);
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = local;
+        rt.sizeDelta = size;
+    }
+
+    private static void SetButtonIcon(Button button, Sprite sprite)
+    {
+        Transform icon = button.transform.Find("Face/Icon");
+        if (icon != null) icon.GetComponent<Image>().sprite = sprite;
+    }
+
+    /// <summary>Number of the first level that has Freshness (for the compost tag).</summary>
+    private static int FirstFreshnessLevel()
+    {
+        GameManager gm = GameManager.Instance;
+        for (int i = 0; i < gm.LevelCount; i++)
+            if (gm.GetLevel(i) != null && gm.GetLevel(i).MaxLaps > 0) return i + 1;
+        return 0;
+    }
+
+    private static string NumberWord(int n) => n == 1 ? "one" : n == 2 ? "two" : n == 3 ? "three" : n.ToString();
+
+    private void SetBanner(string title, Color face, Color lip)
+    {
+        resultTitle.text = title;
+        bannerFace.color = face;
+        bannerLip.color = lip;
+    }
+
+    private void LayoutResultButtons(bool canGoNext)
+    {
+        resultNext.gameObject.SetActive(canGoNext);
+        PlaceResultButton(resultRestart, canGoNext ? -200f : 0f);
+        PlaceResultButton(resultNext, 200f);
+    }
+
+    private void PlaceResultButton(Button b, float x) =>
+        UIFactory.Place((RectTransform)b.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(x, 56f), new Vector2(360f, theme.ButtonHeight));
 
     private void OpenResult()
     {
-        bottomButtons.SetActive(false); // no duplicate buttons showing behind the panel
-        hintText.gameObject.SetActive(false);
-        resultPanel.SetActive(true);
+        bottomBar.SetActive(false); // no duplicate buttons behind the pop-up
+        resultPanel.Show();
     }
 
     private void SetStarsVisible(bool visible)
@@ -311,31 +506,37 @@ public class HUD : MonoBehaviour
         foreach (Image s in stars) s.gameObject.SetActive(visible);
     }
 
-    /// <summary>Earned stars pop in one after another in gold; the others stay grey.</summary>
-    private IEnumerator PopStars(int earned)
+    /// <summary>Earned stars pop in one by one in gold, then the coins count up.</summary>
+    private IEnumerator Celebrate(int earned, int coins)
     {
-        for (int i = 0; i < stars.Length; i++)
+        foreach (Image s in stars)
         {
-            stars[i].color = starOffColor;
-            stars[i].transform.localScale = Vector3.one;
+            s.color = theme.Locked;
+            s.transform.localScale = Vector3.one;
         }
+        yield return new WaitForSecondsRealtime(theme.PanelTime);
         for (int i = 0; i < earned && i < stars.Length; i++)
         {
-            yield return new WaitForSeconds(starDelay);
-            stars[i].color = starOnColor;
-            yield return Juice.Pop(stars[i].transform, Vector3.one, 0.35f, starPopTime);
+            stars[i].color = theme.Gold;
+            yield return UITween.Scale(stars[i].transform, 0.2f, 1f, starDelay * 1.6f, true);
         }
+        yield return UITween.CountUp(resultCoins, 0, coins, coinCountTime, "+{0}");
+        yield return UITween.Punch(resultCoinRow, 0.15f, 0.2f);
     }
 
-    // ---------- Event listeners ----------
+    // =====================================================================
+    // Event listeners
+    // =====================================================================
 
     private void OnLoopCountChanged(int used, int capacity)
     {
         loopText.text = $"Loop {used}/{capacity}";
-        if (used >= capacity) loopText.color = fullColor;
-        else if (used >= capacity * warnFraction) loopText.color = warnColor;
-        else loopText.color = barTextColor;
+        float k = capacity > 0 ? (float)used / capacity : 0f;
+        // Ink while safe, amber near full, red when full: an early warning before a jam.
+        Color c = k >= 1f ? theme.Danger : k >= warnFraction ? theme.Warning : theme.Ink;
+        loopText.color = c;
+        loopIcon.color = k >= warnFraction ? c : theme.Primary;
     }
 
-    private void OnCompostChanged(int count, int limit) => compostText.text = $"Compost {count}/{limit}";
+    private void OnCoinsChanged(int total) => coinText.text = total.ToString();
 }

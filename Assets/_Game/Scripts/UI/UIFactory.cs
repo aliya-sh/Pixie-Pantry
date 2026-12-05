@@ -1,0 +1,246 @@
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// Builds the game's UI pieces in code, all in the same style (UITheme): TextMeshPro text,
+/// rounded cards with a soft shadow and a darker bottom "lip", chunky buttons, icons and
+/// progress bars. Screens call these instead of styling things one by one.
+/// Every text has raycastTarget = false, so labels never block taps.
+/// </summary>
+public static class UIFactory
+{
+    private static UITheme Theme => UITheme.Active;
+
+    // ---------- layout helpers ----------
+
+    public static RectTransform Rect(string name, Transform parent)
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        return (RectTransform)go.transform;
+    }
+
+    /// <summary>anchor + pivot (0..1), position and size in reference pixels.</summary>
+    public static void Place(RectTransform rt, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size)
+    {
+        rt.anchorMin = anchor;
+        rt.anchorMax = anchor;
+        rt.pivot = pivot;
+        rt.anchoredPosition = position;
+        rt.sizeDelta = size;
+    }
+
+    /// <summary>Fills the parent, leaving 'padding' pixels on every side.</summary>
+    public static void Stretch(RectTransform rt, float padding = 0f)
+    {
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.offsetMin = new Vector2(padding, padding);
+        rt.offsetMax = new Vector2(-padding, -padding);
+    }
+
+    // ---------- text ----------
+
+    public static TextMeshProUGUI Text(string name, Transform parent, string text, float size, Color color,
+        TextAlignmentOptions align, bool bold)
+    {
+        RectTransform rt = Rect(name, parent);
+        var t = rt.gameObject.AddComponent<TextMeshProUGUI>();
+        t.font = Theme.Font;
+        t.text = text;
+        t.fontSize = size;
+        t.color = color;
+        t.alignment = align;
+        t.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
+        t.textWrappingMode = TextWrappingModes.Normal;
+        t.overflowMode = TextOverflowModes.Overflow;
+        t.raycastTarget = false; // labels must never eat taps meant for the crates or buttons
+        return t;
+    }
+
+    // ---------- images ----------
+
+    public static Image Image(string name, Transform parent, Sprite sprite, Color color, bool blocksTaps)
+    {
+        RectTransform rt = Rect(name, parent);
+        var img = rt.gameObject.AddComponent<Image>();
+        img.sprite = sprite;
+        img.color = color;
+        img.raycastTarget = blocksTaps;
+        img.preserveAspect = sprite != null && sprite.border == Vector4.zero; // icons keep their shape
+        return img;
+    }
+
+    /// <summary>Rounded rectangle of any size; 'radius' is the corner radius in pixels.</summary>
+    public static Image Rounded(string name, Transform parent, Color color, float radius, bool blocksTaps)
+    {
+        Image img = Image(name, parent, UISprites.Rounded, color, blocksTaps);
+        img.type = UnityEngine.UI.Image.Type.Sliced;
+        // The sprite's corner is 48 px; a multiplier scales the corner to the radius we want.
+        img.pixelsPerUnitMultiplier = UISprites.RoundedRadius / Mathf.Max(1f, radius);
+        img.preserveAspect = false;
+        return img;
+    }
+
+    public static Image Icon(string name, Transform parent, Sprite sprite, Color color, float size)
+    {
+        Image img = Image(name, parent, sprite, color, false);
+        img.rectTransform.sizeDelta = new Vector2(size, size);
+        return img;
+    }
+
+    // ---------- cards ----------
+
+    /// <summary>
+    /// A card: soft shadow, a darker lip along the bottom and the face on top.
+    /// Returns the root (to place it) and the face (to put content in).
+    /// </summary>
+    public static (RectTransform root, RectTransform face) Card(string name, Transform parent, Color face,
+        Color shade, bool shadow = true)
+    {
+        RectTransform root = Rect(name, parent);
+        float r = Theme.CornerRadius;
+
+        if (shadow)
+        {
+            Image s = Image("Shadow", root, UISprites.SoftShadow, Theme.Shadow, false);
+            s.type = UnityEngine.UI.Image.Type.Sliced;
+            Stretch(s.rectTransform, -22f); // the blur spreads past the card's edge
+            s.rectTransform.anchoredPosition = Theme.ShadowOffset;
+        }
+
+        Image lip = Rounded("Lip", root, shade, r, false);
+        Stretch(lip.rectTransform);
+
+        Image faceImg = Rounded("Face", root, face, r, false);
+        Stretch(faceImg.rectTransform);
+        faceImg.rectTransform.offsetMin = new Vector2(0f, Theme.ShadeDepth); // raised above the lip
+        return (root, faceImg.rectTransform);
+    }
+
+    public static (RectTransform root, RectTransform face) PanelCard(string name, Transform parent) =>
+        Card(name, parent, Theme.Panel, Theme.PanelShade);
+
+    // ---------- buttons ----------
+
+    public static (Color face, Color shade, Color text) Colors(ButtonStyle style)
+    {
+        UITheme t = Theme;
+        switch (style)
+        {
+            case ButtonStyle.Secondary: return (t.Secondary, t.SecondaryShade, t.InkOnColor);
+            case ButtonStyle.Gold: return (t.Gold, t.GoldShade, t.Ink);
+            case ButtonStyle.Purple: return (t.Purple, t.PurpleShade, t.InkOnColor);
+            case ButtonStyle.Light: return (t.Panel, t.PanelShade, t.Ink);
+            default: return (t.Primary, t.PrimaryShade, t.InkOnColor);
+        }
+    }
+
+    /// <summary>
+    /// A chunky button with a lip, a press animation (ButtonFeel) and an optional icon.
+    /// With an empty label the icon sits in the middle (round icon buttons).
+    /// </summary>
+    public static Button Button(string name, Transform parent, string label, ButtonStyle style,
+        Sprite icon = null, float textSize = 0f)
+    {
+        (Color face, Color shade, Color text) = Colors(style);
+        (RectTransform root, RectTransform faceRect) = Card(name, parent, face, shade);
+        root.gameObject.AddComponent<CanvasGroup>(); // lets SetInteractable fade the whole button
+
+        // One invisible image on the root catches the tap for the whole button (shadow excluded).
+        Image hit = root.gameObject.AddComponent<Image>();
+        hit.color = Color.clear;
+
+        var button = root.gameObject.AddComponent<Button>();
+        button.targetGraphic = faceRect.GetComponent<Image>();
+        ColorBlock colors = button.colors;
+        colors.pressedColor = new Color(0.9f, 0.9f, 0.9f);
+        colors.highlightedColor = new Color(1.04f, 1.04f, 1.04f);
+        colors.fadeDuration = 0.05f;
+        button.colors = colors;
+        root.gameObject.AddComponent<ButtonFeel>();
+
+        float size = textSize > 0f ? textSize : Theme.ButtonTextSize;
+        bool hasLabel = !string.IsNullOrEmpty(label);
+        if (icon != null)
+        {
+            Image ic = Icon("Icon", faceRect, icon, text, size * 1.25f);
+            Place(ic.rectTransform, new Vector2(hasLabel ? 0f : 0.5f, 0.5f), new Vector2(hasLabel ? 0f : 0.5f, 0.5f),
+                hasLabel ? new Vector2(size * 0.7f, 0f) : Vector2.zero, ic.rectTransform.sizeDelta);
+        }
+        if (hasLabel)
+        {
+            TextMeshProUGUI t = Text("Label", faceRect, label, size, text, TextAlignmentOptions.Center, true);
+            Stretch(t.rectTransform);
+            if (icon != null) t.rectTransform.offsetMin = new Vector2(size * 1.7f, 0f);
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.enableAutoSizing = true; // long words shrink instead of spilling out of the button
+            t.fontSizeMin = size * 0.6f;
+            t.fontSizeMax = size;
+        }
+        return button;
+    }
+
+    /// <summary>Greys a button out (half transparent) and turns off taps, or brings it back.</summary>
+    public static void SetInteractable(Button button, bool on)
+    {
+        button.interactable = on;
+        CanvasGroup g = button.GetComponent<CanvasGroup>();
+        if (g != null) g.alpha = on ? 1f : 0.45f;
+    }
+
+    /// <summary>Changes a kit button's label text.</summary>
+    public static void SetLabel(Button button, string label)
+    {
+        TMP_Text t = button.GetComponentInChildren<TMP_Text>();
+        if (t != null) t.text = label;
+    }
+
+    // ---------- bars ----------
+
+    /// <summary>A rounded progress bar. Use SetBar to change how full it is.</summary>
+    public static Image Bar(string name, Transform parent, Color fillColor, out RectTransform root)
+    {
+        Image track = Rounded(name, parent, Theme.Track, 999f, false);
+        root = track.rectTransform;
+        Image fill = Rounded("Fill", root, fillColor, 999f, false);
+        Stretch(fill.rectTransform);
+        return fill;
+    }
+
+    /// <summary>0 = empty, 1 = full. Moves the fill's right edge, so the round ends stay round.</summary>
+    public static void SetBar(Image fill, float value)
+    {
+        RectTransform rt = fill.rectTransform;
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = new Vector2(Mathf.Clamp01(value), 1f);
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+        fill.enabled = value > 0.001f; // an empty bar shows only the track
+    }
+
+    // ---------- whole-screen pieces ----------
+
+    /// <summary>A full-screen dimmed backdrop that catches taps, with a UIPanel to show/hide it.</summary>
+    public static UIPanel Overlay(string name, Transform parent)
+    {
+        Image dim = Image(name, parent, null, Theme.Overlay, true);
+        Stretch(dim.rectTransform);
+        dim.gameObject.AddComponent<CanvasGroup>();
+        return dim.gameObject.AddComponent<UIPanel>();
+    }
+
+    /// <summary>A coin icon followed by a number, e.g. the coin counter.</summary>
+    public static TextMeshProUGUI CoinLabel(string name, Transform parent, float size, Color textColor)
+    {
+        RectTransform root = Rect(name, parent);
+        Image coin = Icon("Coin", root, UISprites.Coin, Color.white, size * 1.15f);
+        Place(coin.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, coin.rectTransform.sizeDelta);
+        TextMeshProUGUI t = Text("Amount", root, "0", size, textColor, TextAlignmentOptions.Left, true);
+        Stretch(t.rectTransform);
+        t.rectTransform.offsetMin = new Vector2(size * 1.4f, 0f);
+        t.textWrappingMode = TextWrappingModes.NoWrap;
+        return t;
+    }
+}
