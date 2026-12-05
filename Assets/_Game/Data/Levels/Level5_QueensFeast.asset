@@ -101,6 +101,7 @@ MonoBehaviour:
       covered: 0
   maxLaps: 3
   compostLimit: 3
+  timeLimit: 260
   twoStarTime: 240
   threeStarTime: 200
   threeStarNeedsNoWilt: 1

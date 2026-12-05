@@ -16,8 +16,16 @@ using UnityEngine.InputSystem;
 /// </summary>
 public class MenuUI : MonoBehaviour
 {
-    [Tooltip("Queen Mirabel's model, photographed for the title screen. Empty = a hat icon.")]
-    [SerializeField] private GameObject queenModel;
+    [Header("Backgrounds")]
+    [Tooltip("Garden: splash, main menu and level select.")]
+    [SerializeField] private Sprite menuBackground;
+    [Tooltip("Fairy workshop: the shop.")]
+    [SerializeField] private Sprite shopBackground;
+    [Tooltip("Pink pantry room: settings.")]
+    [SerializeField] private Sprite settingsBackground;
+    [Tooltip("How much each background is softened with a cream veil (0 = none).")]
+    [SerializeField, Range(0f, 1f)] private float menuVeil = 0.08f;
+    [SerializeField, Range(0f, 1f)] private float listVeil = 0.35f;
     [SerializeField, Min(0f)] private float splashTime = 1.8f;
     [SerializeField, Min(0f)] private float margin = 32f;
 
@@ -41,7 +49,9 @@ public class MenuUI : MonoBehaviour
         game = GameManager.Instance;
         game.SetState(GameState.Menu);
 
-        BuildBackground();
+        // A plain lilac base, in case a background picture is missing.
+        Image baseColor = UIFactory.Image("Base", transform, null, Color.Lerp(theme.Purple, Color.white, 0.72f), false);
+        UIFactory.Stretch(baseColor.rectTransform);
         screens[MenuScreen.Splash] = BuildSplash();
         screens[MenuScreen.Main] = BuildMain();
         screens[MenuScreen.LevelSelect] = BuildLevelSelect();
@@ -104,28 +114,53 @@ public class MenuUI : MonoBehaviour
     // Shared pieces
     // =====================================================================
 
-    private void BuildBackground()
-    {
-        Image bg = UIFactory.Image("Background", transform, null, Color.Lerp(theme.Purple, Color.white, 0.72f), false);
-        UIFactory.Stretch(bg.rectTransform);
-        // A few big soft sparkles for a magical feel.
-        Vector2[] spots = { new Vector2(-380f, 760f), new Vector2(400f, 520f), new Vector2(-420f, -300f), new Vector2(380f, -720f) };
-        foreach (Vector2 s in spots)
-        {
-            Image sparkle = UIFactory.Icon("Sparkle", bg.rectTransform, UISprites.Sparkle, new Color(1f, 1f, 1f, 0.45f), 120f);
-            UIFactory.Place(sparkle.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), s, sparkle.rectTransform.sizeDelta);
-        }
-    }
-
-    /// <summary>An empty full-screen panel that fades and pops in.</summary>
-    private UIPanel Screen(string name, out RectTransform root)
+    /// <summary>
+    /// A full-screen panel with its own background picture. The picture covers the whole
+    /// screen without stretching (AspectRatioFitter, "envelope"), a cream veil softens it,
+    /// and gradients at the top and bottom keep the text there readable. Screens fade in and
+    /// out, so their backgrounds cross-fade too.
+    /// </summary>
+    private UIPanel Screen(string name, Sprite background, float veil, out RectTransform root)
     {
         root = UIFactory.Rect(name, transform);
         UIFactory.Stretch(root);
         root.gameObject.AddComponent<CanvasGroup>();
+
+        if (background != null)
+        {
+            RectTransform frame = UIFactory.Rect("Background", root);
+            UIFactory.Stretch(frame);
+            frame.gameObject.AddComponent<RectMask2D>(); // the covering picture may overflow the screen
+            Image picture = UIFactory.Image("Picture", frame, background, Color.white, false);
+            picture.preserveAspect = false;
+            AspectRatioFitter fit = picture.gameObject.AddComponent<AspectRatioFitter>();
+            fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent; // cover, never squash
+            fit.aspectRatio = background.rect.width / background.rect.height;
+
+            Image soften = UIFactory.Image("Veil", frame, null, new Color(theme.Panel.r, theme.Panel.g, theme.Panel.b, veil), false);
+            UIFactory.Stretch(soften.rectTransform);
+            Fade(frame, "Top Fade", true, 520f, 0.75f);
+            Fade(frame, "Bottom Fade", false, 420f, 0.6f);
+        }
+
         UIPanel panel = root.gameObject.AddComponent<UIPanel>();
         panel.SetContent(root);
         return panel;
+    }
+
+    /// <summary>A soft cream gradient along the top or bottom edge.</summary>
+    private void Fade(RectTransform parent, string name, bool top, float height, float strength)
+    {
+        Image fade = UIFactory.Image(name, parent, UISprites.VerticalFade,
+            new Color(theme.Panel.r, theme.Panel.g, theme.Panel.b, strength), false);
+        fade.preserveAspect = false;
+        RectTransform rt = fade.rectTransform;
+        rt.anchorMin = new Vector2(0f, top ? 1f : 0f);
+        rt.anchorMax = new Vector2(1f, top ? 1f : 0f);
+        rt.pivot = new Vector2(0.5f, top ? 1f : 0f);
+        rt.sizeDelta = new Vector2(0f, height);
+        rt.anchoredPosition = Vector2.zero;
+        if (top) rt.localScale = new Vector3(1f, -1f, 1f); // flip: solid at the top edge
     }
 
     /// <summary>Back button + screen title + coins pill across the top.</summary>
@@ -137,6 +172,7 @@ public class MenuUI : MonoBehaviour
 
         TextMeshProUGUI t = UIFactory.Text("Title", screen, title, theme.TitleSize, theme.Ink, TextAlignmentOptions.Center, true);
         UIFactory.Place(t.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -margin - 10f), new Vector2(560f, 90f));
+        UIFactory.Outline(t, Color.white, 0.22f); // readable over any picture
 
         CoinPill(screen, new Vector2(-margin, -margin - 8f));
     }
@@ -169,18 +205,18 @@ public class MenuUI : MonoBehaviour
         }
     }
 
-    private Sprite QueenPicture() => ModelIcons.Portrait(queenModel) ?? UISprites.Hat;
-
     // =====================================================================
     // Splash
     // =====================================================================
 
     private UIPanel BuildSplash()
     {
-        UIPanel panel = Screen("Splash", out RectTransform root);
-        Logo(root, 140f);
-        TextMeshProUGUI tap = UIFactory.Text("Loading", root, "A fairy sorting puzzle", theme.BodySize, theme.InkSoft, TextAlignmentOptions.Center, false);
-        UIFactory.Place(tap.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 220f), new Vector2(800f, 60f));
+        UIPanel panel = Screen("Splash", menuBackground, menuVeil, out RectTransform root);
+        GameTitle(root, -330f);
+        TextMeshProUGUI tap = UIFactory.Text("Tap", root, "Tap to start", theme.HeadingSize, theme.Ink, TextAlignmentOptions.Center, true);
+        UIFactory.Place(tap.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 200f), new Vector2(800f, 80f));
+        UIFactory.Outline(tap, Color.white, 0.25f);
+        StartCoroutine(Breathe(tap.transform));
         // Tapping anywhere skips the splash.
         Button skip = root.gameObject.AddComponent<Button>();
         Image hit = root.gameObject.AddComponent<Image>();
@@ -190,18 +226,42 @@ public class MenuUI : MonoBehaviour
         return panel;
     }
 
-    /// <summary>Queen portrait in a circle above the game's name.</summary>
-    private void Logo(RectTransform parent, float y)
+    /// <summary>Gently grows and shrinks forever (unscaled time), e.g. "Tap to start".</summary>
+    private static IEnumerator Breathe(Transform t)
     {
-        Image ring = UIFactory.Icon("Portrait Circle", parent, UISprites.Circle, ModelIcons.PortraitBackground, 300f);
-        ring.gameObject.AddComponent<Mask>(); // the square photo is cut to the circle's shape
-        UIFactory.Place(ring.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, y + 230f), ring.rectTransform.sizeDelta);
-        Image queen = UIFactory.Icon("Queen", ring.rectTransform, QueenPicture(), Color.white, 300f);
-        UIFactory.Stretch(queen.rectTransform);
+        while (t != null)
+        {
+            t.localScale = Vector3.one * (1f + 0.05f * Mathf.Sin(Time.unscaledTime * 3f));
+            yield return null;
+        }
+    }
 
-        TextMeshProUGUI title = UIFactory.Text("Game Title", parent, "Pixie Pantry", theme.TitleSize * 1.55f, theme.Primary, TextAlignmentOptions.Center, true);
-        UIFactory.Place(title.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, y), new Vector2(1000f, 130f));
-        title.textWrappingMode = TextWrappingModes.NoWrap;
+    /// <summary>
+    /// The game's name as a logo: big pink letters with a thick white outline and a soft
+    /// shadow, a sparkle on each side, and a small ribbon underneath.
+    /// </summary>
+    private void GameTitle(RectTransform parent, float y)
+    {
+        TextMeshProUGUI title = UIFactory.Text("Game Title", parent, "Pixie\nPantry", theme.TitleSize * 2.1f, theme.Primary, TextAlignmentOptions.Center, true);
+        UIFactory.Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, y), new Vector2(1000f, 330f));
+        title.lineSpacing = -18f;
+        UIFactory.Outline(title, Color.white, 0.28f);
+
+        foreach (float side in new[] { -1f, 1f })
+        {
+            Image sparkle = UIFactory.Icon("Sparkle", parent, UISprites.Sparkle, theme.Gold, side < 0 ? 90f : 64f);
+            UIFactory.Place(sparkle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
+                new Vector2(side * 380f, y + (side < 0 ? 90f : -40f)), sparkle.rectTransform.sizeDelta);
+            StartCoroutine(Breathe(sparkle.transform));
+        }
+
+        // Ribbon tag: "a fairy sorting puzzle"
+        (RectTransform ribbon, RectTransform face) = UIFactory.Card("Ribbon", parent, theme.Purple, theme.PurpleShade);
+        foreach (Image img in ribbon.GetComponentsInChildren<Image>())
+            if (img.type == Image.Type.Sliced) img.gameObject.AddComponent<PillShape>();
+        UIFactory.Place(ribbon, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, y - 210f), new Vector2(520f, 76f));
+        TextMeshProUGUI tag = UIFactory.Text("Tag", face, "a fairy sorting puzzle", theme.SmallSize + 2f, theme.InkOnColor, TextAlignmentOptions.Center, true);
+        UIFactory.Stretch(tag.rectTransform);
     }
 
     // =====================================================================
@@ -210,7 +270,7 @@ public class MenuUI : MonoBehaviour
 
     private UIPanel BuildMain()
     {
-        UIPanel panel = Screen("Main Menu", out RectTransform root);
+        UIPanel panel = Screen("Main Menu", menuBackground, menuVeil, out RectTransform root);
 
         // Stars pill (top-left) and coins pill (top-right)
         (RectTransform starPill, RectTransform starFace) = UIFactory.Card("Stars", root, theme.Panel, theme.PanelShade, false);
@@ -224,22 +284,26 @@ public class MenuUI : MonoBehaviour
         starsLabel.rectTransform.offsetMin = new Vector2(84f, 0f);
         CoinPill(root, new Vector2(-margin, -margin - 8f));
 
-        Logo(root, 330f);
+        GameTitle(root, -400f);
 
-        float y = -60f;
-        MainButton(root, "Play", ButtonStyle.Primary, UISprites.Play, y, () => Show(MenuScreen.LevelSelect));
-        MainButton(root, "Shop", ButtonStyle.Gold, UISprites.Bag, y - 170f, () => Show(MenuScreen.Shop));
-        MainButton(root, "Settings", ButtonStyle.Light, UISprites.Gear, y - 340f, () => Show(MenuScreen.Settings));
+        // The buttons sit on a frosted cream card in the lower half, over the grass.
+        (RectTransform card, RectTransform face) = UIFactory.Card("Menu Card", root,
+            new Color(theme.Panel.r, theme.Panel.g, theme.Panel.b, 0.82f), new Color(theme.PanelShade.r, theme.PanelShade.g, theme.PanelShade.b, 0.82f));
+        UIFactory.Place(card, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 190f), new Vector2(760f, 590f));
+        MainButton(face, "Play", ButtonStyle.Primary, UISprites.Play, -60f, 160f, () => Show(MenuScreen.LevelSelect));
+        MainButton(face, "Shop", ButtonStyle.Gold, UISprites.Bag, -250f, 130f, () => Show(MenuScreen.Shop));
+        MainButton(face, "Settings", ButtonStyle.Light, UISprites.Gear, -410f, 130f, () => Show(MenuScreen.Settings));
 
-        TextMeshProUGUI credit = UIFactory.Text("Credit", root, "Made by Aliya Shahid", theme.SmallSize, theme.InkSoft, TextAlignmentOptions.Center, false);
-        UIFactory.Place(credit.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 60f), new Vector2(800f, 50f));
+        TextMeshProUGUI credit = UIFactory.Text("Credit", root, "Made by Aliya Shahid", theme.SmallSize, theme.Ink, TextAlignmentOptions.Center, true);
+        UIFactory.Place(credit.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 80f), new Vector2(800f, 50f));
+        UIFactory.Outline(credit, Color.white, 0.2f);
         return panel;
     }
 
-    private void MainButton(RectTransform parent, string label, ButtonStyle style, Sprite icon, float y, UnityEngine.Events.UnityAction onClick)
+    private void MainButton(RectTransform parent, string label, ButtonStyle style, Sprite icon, float top, float height, UnityEngine.Events.UnityAction onClick)
     {
-        Button b = UIFactory.Button(label, parent, label, style, icon, theme.HeadingSize);
-        UIFactory.Place((RectTransform)b.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, y), new Vector2(640f, 140f));
+        Button b = UIFactory.Button(label, parent, label, style, icon, height > 140f ? theme.TitleSize * 0.85f : theme.HeadingSize);
+        UIFactory.Place((RectTransform)b.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, top), new Vector2(600f, height));
         b.onClick.AddListener(onClick);
     }
 
@@ -249,7 +313,7 @@ public class MenuUI : MonoBehaviour
 
     private UIPanel BuildLevelSelect()
     {
-        UIPanel panel = Screen("Level Select", out RectTransform root);
+        UIPanel panel = Screen("Level Select", menuBackground, listVeil, out RectTransform root);
         Header(root, "Levels");
         levelList = ScrollList(root, "Level List");
         return panel;
@@ -355,7 +419,7 @@ public class MenuUI : MonoBehaviour
 
     private UIPanel BuildShop()
     {
-        UIPanel panel = Screen("Shop", out RectTransform root);
+        UIPanel panel = Screen("Shop", shopBackground, listVeil, out RectTransform root);
         Header(root, "Shop");
         shopList = ScrollList(root, "Upgrade List");
         return panel;
@@ -448,7 +512,7 @@ public class MenuUI : MonoBehaviour
 
     private UIPanel BuildSettings()
     {
-        UIPanel panel = Screen("Settings", out RectTransform root);
+        UIPanel panel = Screen("Settings", settingsBackground, listVeil, out RectTransform root);
         Header(root, "Settings");
 
         (RectTransform card, RectTransform face) = UIFactory.PanelCard("Volume", root);

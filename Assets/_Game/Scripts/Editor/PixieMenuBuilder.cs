@@ -16,6 +16,7 @@ using UnityEngine.InputSystem.UI;
 public static class PixieMenuBuilder
 {
     public const string MenuPath = "Assets/_Game/Scenes/Menu.unity";
+    private const string BackgroundsDir = "Assets/_Game/Art/Backgrounds";
     private static readonly Color Background = new Color(0.86f, 0.82f, 0.96f);
 
     public static void Build()
@@ -48,7 +49,10 @@ public static class PixieMenuBuilder
         MenuUI menu = canvasGo.AddComponent<MenuUI>();
 
         var so = new SerializedObject(menu);
-        so.FindProperty("queenModel").objectReferenceValue = AssetDatabase.LoadAssetAtPath<GameObject>(PixieArtImporter.MagePath);
+        // Background pictures (any that are missing simply leave the plain lilac base).
+        so.FindProperty("menuBackground").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Sprite>(BackgroundsDir + "/menu_bg.png");
+        so.FindProperty("shopBackground").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Sprite>(BackgroundsDir + "/shop_bg.png");
+        so.FindProperty("settingsBackground").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Sprite>(BackgroundsDir + "/settings_bg.png");
         so.ApplyModifiedPropertiesWithoutUndo();
 
         var es = new GameObject("EventSystem");

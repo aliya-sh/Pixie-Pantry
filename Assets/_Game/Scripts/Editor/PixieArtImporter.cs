@@ -40,6 +40,18 @@ public class PixieArtImporter : AssetPostprocessor
         }
     }
 
+    /// <summary>Menu backgrounds are imported as UI sprites, sharp enough for a 1080 × 1920 screen.</summary>
+    private void OnPreprocessTexture()
+    {
+        if (!assetPath.StartsWith("Assets/_Game/Art/Backgrounds/")) return;
+        var importer = (TextureImporter)assetImporter;
+        importer.textureType = TextureImporterType.Sprite;
+        importer.spriteImportMode = SpriteImportMode.Single;
+        importer.mipmapEnabled = false;
+        importer.maxTextureSize = 2048;
+        importer.textureCompression = TextureImporterCompression.CompressedHQ;
+    }
+
     private void OnPreprocessAnimation()
     {
         if (assetPath != AnimationsPath) return;

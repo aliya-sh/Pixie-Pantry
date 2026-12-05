@@ -62,6 +62,44 @@ public static class UIFactory
         return t;
     }
 
+    private static readonly System.Collections.Generic.Dictionary<string, Material> Outlines =
+        new System.Collections.Generic.Dictionary<string, Material>();
+
+    /// <summary>
+    /// Gives a text a thick outline (and a soft drop shadow) for titles over busy pictures.
+    /// One shared material per colour/width, so many titles don't each create a material.
+    /// </summary>
+    public static void Outline(TMP_Text text, Color outline, float width)
+    {
+        // A bold title is drawn from the separate Fredoka-Bold font asset (weight 700), and
+        // only that asset's material would be used. So switch the text to that font directly
+        // and outline ITS material.
+        if ((text.fontStyle & FontStyles.Bold) != 0 && text.font != null)
+        {
+            TMP_FontAsset bold = text.font.fontWeightTable[7].regularTypeface;
+            if (bold != null)
+            {
+                text.font = bold;
+                text.fontStyle &= ~FontStyles.Bold;
+            }
+        }
+        string key = $"{text.font.name}_{ColorUtility.ToHtmlStringRGBA(outline)}_{width:0.00}";
+        if (!Outlines.TryGetValue(key, out Material mat) || mat == null)
+        {
+            mat = new Material(text.font.material) { name = "Outline " + key };
+            mat.EnableKeyword(ShaderUtilities.Keyword_Outline);
+            mat.SetFloat(ShaderUtilities.ID_OutlineWidth, width);
+            mat.SetColor(ShaderUtilities.ID_OutlineColor, outline);
+            mat.SetFloat(ShaderUtilities.ID_FaceDilate, width * 0.6f);
+            mat.EnableKeyword(ShaderUtilities.Keyword_Underlay);
+            mat.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0.2f, 0.1f, 0.3f, 0.35f));
+            mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.9f);
+            mat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.4f);
+            Outlines[key] = mat;
+        }
+        text.fontSharedMaterial = mat;
+    }
+
     // ---------- images ----------
 
     public static Image Image(string name, Transform parent, Sprite sprite, Color color, bool blocksTaps)

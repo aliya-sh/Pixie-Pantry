@@ -15,6 +15,8 @@ MonoBehaviour:
   levelName: Honey Hollow
   hint: Only two bowls are open. Release what the bowls need first, or the loop fills
     up!
+  badgeColor: {r: 0, g: 0, b: 0, a: 0}
+  badgeLabel: 
   loopSlots: 9
   beltSpeed: 3
   openBowls: 2
@@ -74,6 +76,7 @@ MonoBehaviour:
       covered: 1
   maxLaps: 0
   compostLimit: 3
+  timeLimit: 105
   twoStarTime: 90
   threeStarTime: 75
   threeStarNeedsNoWilt: 0

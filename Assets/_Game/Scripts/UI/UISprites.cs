@@ -132,6 +132,22 @@ public static class UISprites
         Sdf.Polygon(p, new[] { new Vector2(-0.22f, -0.06f), new Vector2(0.1f, 0.42f), new Vector2(0.22f, -0.06f) }) - 0.02f,
         Sdf.RoundBox(p, new Vector2(0f, -0.12f), new Vector2(0.42f, 0.065f), 0.065f)));
 
+    /// <summary>
+    /// A vertical fade: transparent at the top, solid at the bottom. Stretched over a
+    /// background (tinted, and flipped for the top edge) it softens the picture where text sits.
+    /// </summary>
+    public static Sprite VerticalFade => Get("fade", () =>
+    {
+        const int h = 256;
+        var pixels = new Color[h];
+        for (int y = 0; y < h; y++)
+        {
+            float k = 1f - (float)y / (h - 1);            // 1 at the bottom row, 0 at the top
+            pixels[y] = new Color(1f, 1f, 1f, k * k * (3f - 2f * k)); // smoothstep: soft both ends
+        }
+        return ToSprite(pixels, 1, h, Vector4.zero);
+    });
+
     /// <summary>A gold coin in full colour (not tinted).</summary>
     public static Sprite Coin => Get("coin", () => Colored(IconSize, CoinColor));
 
@@ -233,9 +249,12 @@ public static class UISprites
         return ToSprite(pixels, size, new Vector4(border, border, border, border));
     }
 
-    private static Sprite ToSprite(Color[] pixels, int size, Vector4 border)
+    private static Sprite ToSprite(Color[] pixels, int size, Vector4 border) => ToSprite(pixels, size, size, border);
+
+    private static Sprite ToSprite(Color[] pixels, int width, int height, Vector4 border)
     {
-        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        int size = width; // kept for the lines below
+        var tex = new Texture2D(width, height, TextureFormat.RGBA32, false)
         {
             wrapMode = TextureWrapMode.Clamp,
             filterMode = FilterMode.Bilinear,
@@ -243,7 +262,7 @@ public static class UISprites
         };
         tex.SetPixels(pixels);
         tex.Apply();
-        Sprite sprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), PixelsPerUnit,
+        Sprite sprite = Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), PixelsPerUnit,
             0, SpriteMeshType.FullRect, border);
         sprite.hideFlags = HideFlags.DontUnloadUnusedAsset;
         return sprite;

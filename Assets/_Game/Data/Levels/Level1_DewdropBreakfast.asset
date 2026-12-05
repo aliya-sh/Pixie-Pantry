@@ -14,6 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PuzzleLevel
   levelName: Dewdrop Breakfast
   hint: Tap a crate! Its food rides the ribbon and hops into the matching bowl.
+  badgeColor: {r: 0, g: 0, b: 0, a: 0}
+  badgeLabel: 
   loopSlots: 12
   beltSpeed: 3
   openBowls: 3
@@ -58,6 +60,7 @@ MonoBehaviour:
       covered: 0
   maxLaps: 0
   compostLimit: 3
+  timeLimit: 75
   twoStarTime: 60
   threeStarTime: 45
   threeStarNeedsNoWilt: 0

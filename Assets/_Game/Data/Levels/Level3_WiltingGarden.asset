@@ -15,6 +15,8 @@ MonoBehaviour:
   levelName: Wilting Garden
   hint: 'New: Freshness! Food wilts after 3 laps and drops in the compost. 4 wilts
     = fail.'
+  badgeColor: {r: 0, g: 0, b: 0, a: 0}
+  badgeLabel: 
   loopSlots: 10
   beltSpeed: 3
   openBowls: 3
@@ -74,6 +76,7 @@ MonoBehaviour:
       covered: 0
   maxLaps: 3
   compostLimit: 3
+  timeLimit: 135
   twoStarTime: 120
   threeStarTime: 100
   threeStarNeedsNoWilt: 1
