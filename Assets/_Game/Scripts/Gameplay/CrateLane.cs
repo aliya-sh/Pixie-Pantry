@@ -36,6 +36,16 @@ public class CrateLane : MonoBehaviour
         Layout(instant);
     }
 
+    /// <summary>Queen's Blessing: puts a crate back at the FRONT of the lane.</summary>
+    public void AddFront(Crate crate)
+    {
+        crate.Lane = this;
+        crate.transform.SetParent(transform, false);
+        crate.transform.localPosition = RowPosition(0);
+        crates.Insert(0, crate);
+        Layout(false);
+    }
+
     /// <summary>Removes the (now empty) front crate and moves the rest forward.</summary>
     public void RemoveFront()
     {

@@ -68,14 +68,16 @@ public class HUD : MonoBehaviour
     private RectTransform compostTag;
     // bottom
     private GameObject bottomBar;
-    private Button shelfButton;
+    private Button shelfButton, blessingButton;
     // pop-ups
     private UIPanel resultPanel, pausePanel;
     private Image bannerFace, bannerLip;
-    private TextMeshProUGUI resultTitle, resultLevel, resultCoins, resultStats, resultTip;
+    private TextMeshProUGUI resultTitle, resultLevel, resultCoins, resultStats, resultTip, resultLose;
     private RectTransform resultCoinRow;
     private Image[] stars;
-    private Button resultRestart, resultNext;
+    private Button resultRestart, resultNext, resultAd, resultShop;
+    private MockAdPanel ad;
+    private int lastCoins;
 
     private PuzzleLevel level;
 
@@ -248,14 +250,23 @@ public class HUD : MonoBehaviour
         RectTransform bar = UIFactory.Rect("Bottom Buttons", transform);
         UIFactory.Stretch(bar);
         bottomBar = bar.gameObject;
-        float width = (FullWidth - 24f) / 2f;
+        const float gap = 20f;
+        float width = (FullWidth - 2f * gap) / 3f;
+        Vector2 size = new Vector2(width, bottomButtonHeight);
 
-        Button restart = UIFactory.Button("Restart", bar, "Restart", ButtonStyle.Light, UISprites.Restart, theme.BodySize);
-        UIFactory.Place((RectTransform)restart.transform, Vector2.zero, Vector2.zero, new Vector2(margin, margin), new Vector2(width, bottomButtonHeight));
+        Button restart = UIFactory.Button("Restart", bar, "Restart", ButtonStyle.Light, UISprites.Restart, theme.SmallSize + 4f);
+        UIFactory.Place((RectTransform)restart.transform, Vector2.zero, Vector2.zero, new Vector2(margin, margin), size);
         restart.onClick.AddListener(manager.Restart);
 
-        shelfButton = UIFactory.Button("Shelf", bar, "Shelf", ButtonStyle.Light, UISprites.Shelf, theme.BodySize);
-        UIFactory.Place((RectTransform)shelfButton.transform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-margin, margin), new Vector2(width, bottomButtonHeight));
+        // Queen's Blessing booster: sends the food waiting at the gate back into a crate.
+        blessingButton = UIFactory.Button("Blessing", bar, "Bless", ButtonStyle.Purple, UISprites.Sparkle, theme.SmallSize + 4f);
+        UIFactory.Place((RectTransform)blessingButton.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, margin), size);
+        blessingButton.onClick.AddListener(manager.UseBlessing);
+
+        // Enchanted Shelf: park food that no bowl wants, then send it back.
+        shelfButton = UIFactory.Button("Shelf", bar, "Shelf", ButtonStyle.Light, UISprites.Shelf, theme.SmallSize + 4f);
+        UIFactory.Place((RectTransform)shelfButton.transform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-margin, margin), size);
+        shelfButton.onClick.AddListener(manager.ToggleShelf);
     }
 
     private void BuildResult()
@@ -295,11 +306,24 @@ public class HUD : MonoBehaviour
         resultStats = Row(face, "Stats", theme.BodySize, theme.Ink, true, -525f, 50f);
         resultTip = Row(face, "Tip", theme.SmallSize, theme.InkSoft, false, -590f, 90f);
 
+        // Big "You lose" where the stars would be (shown only on a loss).
+        resultLose = UIFactory.Text("You Lose", face, "You lose", theme.TitleSize * 1.35f, theme.Danger, TextAlignmentOptions.Center, true);
+        UIFactory.Place(resultLose.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -280f), new Vector2(760f, 140f));
+
         resultRestart = UIFactory.Button("Retry", face, "Retry", ButtonStyle.Secondary, UISprites.Restart);
         resultRestart.onClick.AddListener(manager.Restart);
         resultNext = UIFactory.Button("Next", face, "Next", ButtonStyle.Primary, UISprites.Next);
         resultNext.onClick.AddListener(manager.NextLevel);
 
+        // Optional rewarded ad (the player's choice) and the way to the shop.
+        resultAd = UIFactory.Button("Watch Ad", face, "2× coins", ButtonStyle.Gold, UISprites.Play, theme.BodySize);
+        UIFactory.Place((RectTransform)resultAd.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-200f, 196f), new Vector2(360f, 110f));
+        resultAd.onClick.AddListener(WatchAd);
+        resultShop = UIFactory.Button("Shop", face, "Shop", ButtonStyle.Light, UISprites.Bag, theme.BodySize);
+        UIFactory.Place((RectTransform)resultShop.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(200f, 196f), new Vector2(360f, 110f));
+        resultShop.onClick.AddListener(() => GameManager.Instance.GoToMenu(MenuScreen.Shop));
+
+        ad = MockAdPanel.Create(transform);
         resultPanel.HideInstant();
     }
 
@@ -325,7 +349,7 @@ public class HUD : MonoBehaviour
 
         Button menu = UIFactory.Button("Menu", face, "Main menu", ButtonStyle.Light, UISprites.Home);
         UIFactory.Place((RectTransform)menu.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -440f), new Vector2(540f, theme.ButtonHeight));
-        menu.onClick.AddListener(() => GameManager.Instance.GoToMenu());
+        menu.onClick.AddListener(() => GameManager.Instance.GoToMenu(MenuScreen.Main));
 
         pausePanel.HideInstant();
     }
@@ -388,11 +412,22 @@ public class HUD : MonoBehaviour
             PinToWorld(compostTag, compostAnchor, new Vector2(t.GetPreferredValues(t.text).x + 82f, 60f));
         }
 
-        // Enchanted Shelf (A4-5): locked until bought in the shop.
-        int shelfLevel = GameManager.Instance.UpgradeLevel(UpgradeId.EnchantedShelf);
-        UIFactory.SetLabel(shelfButton, shelfLevel > 0 ? $"Shelf 0/{Mathf.Min(shelfLevel, 3)}" : "Shelf · locked");
-        UIFactory.SetInteractable(shelfButton, false);
-        if (shelfLevel == 0) SetButtonIcon(shelfButton, UISprites.Lock);
+    }
+
+    /// <summary>Enchanted Shelf button: "Shelf 1/2" (parked / spaces), or locked until bought.</summary>
+    public void SetShelf(bool unlocked, int parked, int spaces)
+    {
+        UIFactory.SetLabel(shelfButton, unlocked ? $"Shelf {parked}/{spaces}" : "Locked");
+        UIFactory.SetInteractable(shelfButton, unlocked);
+        SetButtonIcon(shelfButton, unlocked ? UISprites.Shelf : UISprites.Lock);
+    }
+
+    /// <summary>Queen's Blessing button: "Bless ×2", or locked until bought.</summary>
+    public void SetBlessings(bool unlocked, int left)
+    {
+        UIFactory.SetLabel(blessingButton, unlocked ? $"Bless ×{left}" : "Locked");
+        UIFactory.SetInteractable(blessingButton, unlocked && left > 0);
+        SetButtonIcon(blessingButton, unlocked ? UISprites.Sparkle : UISprites.Lock);
     }
 
     public void SetTime(float seconds) { } // like the mockup, no clock while playing; the time is on the result screen
@@ -423,6 +458,8 @@ public class HUD : MonoBehaviour
         resultStats.text = $"Time {time:0.0}s   ·   Wilted {wilted}";
         resultTip.text = starCount < 3 ? "Serve faster to earn more stars." : "A perfect feast!";
         resultCoins.text = "+0";
+        lastCoins = coins;
+        resultLose.gameObject.SetActive(false);
         SetStarsVisible(true);
         LayoutResultButtons(canGoNext);
         OpenResult();
@@ -438,6 +475,8 @@ public class HUD : MonoBehaviour
             ? "Tip: serve food before it rides too many laps."
             : "Tip: release only what the open bowls need.";
         resultCoins.text = "+0";
+        lastCoins = coins;
+        resultLose.gameObject.SetActive(true);
         SetStarsVisible(false);
         LayoutResultButtons(false); // must clear the level to move on
         OpenResult();
@@ -484,8 +523,23 @@ public class HUD : MonoBehaviour
         bannerLip.color = lip;
     }
 
+    /// <summary>Plays the mock ad; the extra coins are added only if it is watched to the end.</summary>
+    private void WatchAd()
+    {
+        ad.Play(() =>
+        {
+            int bonus = GameManager.Instance.ClaimAdReward();
+            if (bonus <= 0) return;
+            StartCoroutine(UITween.CountUp(resultCoins, lastCoins, lastCoins + bonus, coinCountTime, "+{0}"));
+            UIFactory.SetInteractable(resultAd, false); // one ad per run
+            UIFactory.SetLabel(resultAd, "Doubled!");
+        });
+    }
+
     private void LayoutResultButtons(bool canGoNext)
     {
+        UIFactory.SetInteractable(resultAd, lastCoins > 0);
+        UIFactory.SetLabel(resultAd, "2× coins");
         resultNext.gameObject.SetActive(canGoNext);
         PlaceResultButton(resultRestart, canGoNext ? -200f : 0f);
         PlaceResultButton(resultNext, 200f);

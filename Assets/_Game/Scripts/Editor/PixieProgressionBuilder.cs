@@ -14,6 +14,7 @@ public static class PixieProgressionBuilder
     private const string UpgradesDir = "Assets/_Game/Data/Upgrades";
     private const string ResourcesDir = "Assets/_Game/Resources";
     public const string ConfigPath = ResourcesDir + "/GameConfig.asset";
+    public const string MixerPath = "Assets/_Game/Audio/PixieMixer.mixer";
 
     public static GameConfig Build(LevelDatabase levels, UITheme theme)
     {
@@ -61,6 +62,9 @@ public static class PixieProgressionBuilder
         SetIfEmpty(cfg, "levels", levels);
         SetIfEmpty(cfg, "upgrades", catalog);
         SetIfEmpty(cfg, "theme", theme);
+        // The AudioMixer is made by hand once (see EXPLAIN); wire it when it exists.
+        var mixer = AssetDatabase.LoadAssetAtPath<UnityEngine.Audio.AudioMixer>(MixerPath);
+        if (mixer != null) SetIfEmpty(cfg, "mixer", mixer);
         cfg.ApplyModifiedPropertiesWithoutUndo();
 
         AssetDatabase.SaveAssets();

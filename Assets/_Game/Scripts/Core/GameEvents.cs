@@ -15,6 +15,8 @@ public static class GameEvents
     public static event Action<Ingredient, Bowl> IngredientServed;
     public static event Action<Bowl> BowlServed;
     public static event Action<Ingredient> IngredientWilted;
+    public static event Action<Ingredient> IngredientRefreshed; // Pixie Helper made it fresh
+    public static event Action BoosterUsed;                     // Blessing or Shelf
     public static event Action<int, int> LoopCountChanged;   // used, capacity
     public static event Action<int, int> CompostChanged;     // count, limit
     public static event Action<int, float> LevelWon;         // stars, time
@@ -25,6 +27,8 @@ public static class GameEvents
     public static void RaiseIngredientServed(Ingredient item, Bowl bowl) => IngredientServed?.Invoke(item, bowl);
     public static void RaiseBowlServed(Bowl bowl) => BowlServed?.Invoke(bowl);
     public static void RaiseIngredientWilted(Ingredient item) => IngredientWilted?.Invoke(item);
+    public static void RaiseIngredientRefreshed(Ingredient item) => IngredientRefreshed?.Invoke(item);
+    public static void RaiseBoosterUsed() => BoosterUsed?.Invoke();
     public static void RaiseLoopCountChanged(int used, int capacity) => LoopCountChanged?.Invoke(used, capacity);
     public static void RaiseCompostChanged(int count, int limit) => CompostChanged?.Invoke(count, limit);
     public static void RaiseLevelWon(int stars, float time) => LevelWon?.Invoke(stars, time);
@@ -40,6 +44,8 @@ public static class GameEvents
         IngredientServed = null;
         BowlServed = null;
         IngredientWilted = null;
+        IngredientRefreshed = null;
+        BoosterUsed = null;
         LoopCountChanged = null;
         CompostChanged = null;
         LevelWon = null;

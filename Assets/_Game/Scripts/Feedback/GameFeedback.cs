@@ -67,6 +67,7 @@ public class GameFeedback : MonoBehaviour
     [SerializeField] private Vector2 popBox = new Vector2(600f, 100f);
 
     private Material popMaterial;  // outlined font material shared by all pops
+    private SimplePool<TextMeshProUGUI> popPool; // pops are re-used, never destroyed
     private AudioSource sfx;       // one-shots at normal pitch
     private AudioSource chime;     // its own source, because its pitch changes with the streak
     private Camera cam;
@@ -83,6 +84,9 @@ public class GameFeedback : MonoBehaviour
         sfx.playOnAwake = false;
         chime = gameObject.AddComponent<AudioSource>();
         chime.playOnAwake = false;
+        // Route through the mixer's SFX group, so the Settings slider controls these sounds.
+        sfx.outputAudioMixerGroup = AudioManager.Instance.SfxGroup;
+        chime.outputAudioMixerGroup = AudioManager.Instance.SfxGroup;
 
         // Any empty clip slot gets a generated tone, so every event still makes a sound.
         if (releaseClip == null) releaseClip = releaseTone.Build("Release Tone");
@@ -116,6 +120,8 @@ public class GameFeedback : MonoBehaviour
         GameEvents.IngredientWilted += OnIngredientWilted;
         GameEvents.LevelWon += OnLevelWon;
         GameEvents.LevelLost += OnLevelLost;
+        GameEvents.IngredientRefreshed += OnRefreshed;
+        GameEvents.BoosterUsed += OnBoosterUsed;
     }
 
     private void OnDisable()
@@ -127,7 +133,19 @@ public class GameFeedback : MonoBehaviour
         GameEvents.IngredientWilted -= OnIngredientWilted;
         GameEvents.LevelWon -= OnLevelWon;
         GameEvents.LevelLost -= OnLevelLost;
+        GameEvents.IngredientRefreshed -= OnRefreshed;
+        GameEvents.BoosterUsed -= OnBoosterUsed;
     }
+
+    private void OnRefreshed(Ingredient item)
+    {
+        chime.pitch = 1.5f;
+        chime.PlayOneShot(chimeClip);
+        Emit(serveBurst, item.transform.position, serveBurstCount / 2, servedColor);
+        Pop("Fresh!", item.transform.position, servedColor);
+    }
+
+    private void OnBoosterUsed() => sfx.PlayOneShot(releaseClip);
 
     // ---------- Event reactions ----------
 
@@ -204,13 +222,24 @@ public class GameFeedback : MonoBehaviour
         Vector2 screen = cam.WorldToScreenPoint(worldPos);
         RectTransformUtility.ScreenPointToLocalPointInRectangle(popLayer, screen, null, out Vector2 local);
 
-        TextMeshProUGUI text = UIFactory.Text("Pop", popLayer, message, popSize, color, TextAlignmentOptions.Center, true);
-        text.rectTransform.sizeDelta = popBox;
+        // Pooled: a sleeping pop text is woken up instead of creating a new one.
+        if (popPool == null) popPool = new SimplePool<TextMeshProUGUI>(CreatePop);
+        TextMeshProUGUI text = popPool.Get();
+        text.transform.SetAsLastSibling(); // drawn on top of the HUD
+        text.text = message;
+        text.color = color;
         text.rectTransform.anchoredPosition = local;
-        text.textWrappingMode = TextWrappingModes.NoWrap;
-        if (popMaterial != null) text.fontSharedMaterial = popMaterial;
 
         StartCoroutine(RiseAndFade(text));
+    }
+
+    private TextMeshProUGUI CreatePop()
+    {
+        TextMeshProUGUI text = UIFactory.Text("Pop", popLayer, "", popSize, Color.white, TextAlignmentOptions.Center, true);
+        text.rectTransform.sizeDelta = popBox;
+        text.textWrappingMode = TextWrappingModes.NoWrap;
+        if (popMaterial != null) text.fontSharedMaterial = popMaterial;
+        return text;
     }
 
     /// <summary>
@@ -246,6 +275,6 @@ public class GameFeedback : MonoBehaviour
             text.color = c;
             yield return null;
         }
-        if (text != null) Destroy(text.gameObject);
+        popPool.Release((TextMeshProUGUI)text); // back to sleep, ready for the next pop
     }
 }

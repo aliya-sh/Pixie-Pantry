@@ -44,6 +44,23 @@ public class GameplayManager : MonoBehaviour
     [SerializeField, Min(0.05f)] private float hopTime = 0.35f;
     [SerializeField, Min(0f)] private float hopHeight = 1.2f;
 
+    [Header("Upgrades (A4)")]
+    [Tooltip("The belt's renderer: Woven Ribbon changes its colour.")]
+    [SerializeField] private Renderer beltRenderer;
+    [Tooltip("Belt colour at Woven Ribbon level 0, 1, 2, 3 (pink, silver, gold, bright gold).")]
+    [SerializeField] private Color[] ribbonColors =
+    {
+        new Color(0.97f, 0.63f, 0.77f), new Color(0.80f, 0.82f, 0.90f),
+        new Color(0.96f, 0.80f, 0.40f), new Color(1f, 0.88f, 0.45f)
+    };
+    [Tooltip("Where parked food sits (Enchanted Shelf); each piece goes one step to the right.")]
+    [SerializeField] private Vector3 shelfSpot = new Vector3(1.6f, 0.4f, -3.5f);
+    [SerializeField] private Vector3 shelfStep = new Vector3(0.6f, 0f, 0f);
+    [Tooltip("Enchanted Shelf never holds more than this many pieces.")]
+    [SerializeField, Min(1)] private int maxShelfSpaces = 3;
+    [Tooltip("Shelf level that adds the Frost Charm (parked food comes back fresh).")]
+    [SerializeField, Min(1)] private int frostCharmLevel = 4;
+
     [Header("HUD")]
     [Tooltip("How many upcoming orders the HUD lists.")]
     [SerializeField, Min(0)] private int ordersPreview = 2;
@@ -62,6 +79,10 @@ public class GameplayManager : MonoBehaviour
     private int wiltedCount;
     private int bowlsServed;    // Bowl Charms pay per served bowl
     private bool gameOver;
+    private int blessingsLeft;
+    private int shelfSpaces;
+    private bool frostCharm;
+    private readonly List<Ingredient> parked = new List<Ingredient>();
 
     public PuzzleLevel Level => level;
     public float ElapsedTime => timer;
@@ -104,7 +125,7 @@ public class GameplayManager : MonoBehaviour
         orders = new OrderQueue(level.Orders, level.BowlSize);
         BuildBowls();
         compost.Setup(level.CompostLimit, level.MaxLaps > 0, hopTime, hopHeight, level.MaxLaps);
-        conveyor.Setup(level, activeBowls, compost, hopTime, hopHeight);
+        ApplyUpgrades(); // before the belt starts, so extra slots are in place
         BuildLanes();
 
         RefreshOrders();
@@ -263,6 +284,93 @@ public class GameplayManager : MonoBehaviour
     {
         yield return new WaitForSeconds(seconds);
         action();
+    }
+
+    // ---------- Upgrades bought in the shop ----------
+
+    /// <summary>Reads the upgrade levels from the GameManager and applies them to this level.</summary>
+    private void ApplyUpgrades()
+    {
+        // Woven Ribbon: +1 loop slot per level, and the ribbon evolves pink → silver → gold.
+        int ribbon = game.UpgradeLevel(UpgradeId.WovenRibbon);
+        conveyor.Setup(level, activeBowls, compost, hopTime, hopHeight, Mathf.RoundToInt(game.UpgradeValue(UpgradeId.WovenRibbon)));
+        if (beltRenderer != null && ribbonColors.Length > 0)
+        {
+            var block = new MaterialPropertyBlock(); // changes this renderer only, not the material asset
+            beltRenderer.GetPropertyBlock(block);
+            block.SetColor("_BaseColor", ribbonColors[Mathf.Clamp(ribbon, 0, ribbonColors.Length - 1)]);
+            beltRenderer.SetPropertyBlock(block);
+        }
+
+        // Pixie Helper: refreshes the stalest food every few seconds (only matters with Freshness).
+        if (game.UpgradeLevel(UpgradeId.PixieHelper) > 0)
+            PixieHelper.Create(path, conveyor, game.UpgradeValue(UpgradeId.PixieHelper), ingredientMaterial);
+
+        // Queen's Blessing: undo charges for this level.
+        blessingsLeft = Mathf.RoundToInt(game.UpgradeValue(UpgradeId.QueensBlessing));
+        hud.SetBlessings(game.UpgradeLevel(UpgradeId.QueensBlessing) > 0, blessingsLeft);
+
+        // Enchanted Shelf: spaces for parked food, and the Frost Charm at its top level.
+        int shelfLevel = game.UpgradeLevel(UpgradeId.EnchantedShelf);
+        shelfSpaces = Mathf.Min(Mathf.RoundToInt(game.UpgradeValue(UpgradeId.EnchantedShelf)), maxShelfSpaces);
+        frostCharm = shelfLevel >= frostCharmLevel;
+        hud.SetShelf(shelfLevel > 0, 0, shelfSpaces);
+    }
+
+    /// <summary>
+    /// Queen's Blessing: the food still waiting at the gate goes back into a crate at the
+    /// front of the shortest lane. Useful when you released the wrong crate.
+    /// </summary>
+    public void UseBlessing()
+    {
+        if (gameOver || blessingsLeft <= 0 || conveyor.Waiting == 0) return;
+        List<Ingredient> back = conveyor.TakeWaiting();
+        var types = new List<IngredientType>();
+        foreach (Ingredient item in back)
+        {
+            types.Add(item.Type);
+            Destroy(item.gameObject); // the new crate makes fresh pieces
+        }
+        CrateLane shortest = null;
+        foreach (CrateLane lane in lanes)
+            if (shortest == null || lane.CrateCount < shortest.CrateCount) shortest = lane;
+        if (shortest != null) shortest.AddFront(MakeCrate(new CrateData(types, false)));
+
+        blessingsLeft--;
+        hud.SetBlessings(true, blessingsLeft);
+        GameEvents.RaiseBoosterUsed();
+    }
+
+    /// <summary>
+    /// Enchanted Shelf: the first press parks food that no open bowl wants (freeing loop
+    /// slots); the second press sends it back to the gate. With the Frost Charm it comes back fresh.
+    /// </summary>
+    public void ToggleShelf()
+    {
+        if (gameOver || shelfSpaces <= 0) return;
+        if (parked.Count == 0)
+        {
+            parked.AddRange(conveyor.ParkUnwanted(shelfSpaces, IsWanted));
+            for (int i = 0; i < parked.Count; i++)
+                parked[i].Park(shelfSpot + shelfStep * i, hopTime, hopHeight);
+        }
+        else
+        {
+            if (frostCharm)
+                foreach (Ingredient item in parked) item.ResetLaps();
+            conveyor.Enqueue(parked);
+            parked.Clear();
+        }
+        hud.SetShelf(true, parked.Count, shelfSpaces);
+        GameEvents.RaiseBoosterUsed();
+    }
+
+    /// <summary>True if an open bowl is waiting for this ingredient type right now.</summary>
+    private bool IsWanted(IngredientType type)
+    {
+        foreach (Bowl bowl in activeBowls)
+            if (bowl.IsOpen && bowl.Order == type) return true;
+        return false;
     }
 
     private void EndLevel()

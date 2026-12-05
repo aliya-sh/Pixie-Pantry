@@ -122,6 +122,8 @@ public static class PixieGreyboxBuilder
 
         EditorSceneManager.SaveScene(scene, ScenePath);
         AddSceneToBuildSettings(ScenePath);
+        // The menu scene is built second and goes first in Build Settings: the game starts there.
+        PixieMenuBuilder.Build();
         AssetDatabase.SaveAssets();
         Debug.Log("Pixie Pantry: scene built and saved to " + ScenePath +
                   ". Set the Game view to 1080x1920 and press Play.");
@@ -214,19 +216,49 @@ public static class PixieGreyboxBuilder
                 loopSlots: 10, beltSpeed: 3f, openBowls: 3, bowlSize: 3, orders: "SSBBLLPP",
                 maxLaps: 3, compostLimit: 3, two: 120f, three: 100f, noWilt: true,
                 "SSS,PPL,BB", "BBL,SPP*,LBS", "LLP,SBLP"),
+
+            // A4: two more levels. Every type: crates hold exactly (its orders × bowl size).
+            Badge(Level("Level4_MoonlightTea", f, "Moonlight Tea",
+                "A calm one! Four laps before anything wilts, and lots of room on the ribbon.",
+                loopSlots: 14, beltSpeed: 3f, openBowls: 3, bowlSize: 3, orders: "BBLLPPSS",
+                maxLaps: 4, compostLimit: 3, two: 150f, three: 120f, noWilt: false,
+                "BBL,PPS,LLB*", "SSL,BPP*,SBL", "LPS,BSP"), new Color(0.30f, 0.66f, 0.45f), ""),
+
+            Badge(Level("Level5_QueensFeast", f, "Queen's Feast",
+                "Careful! Mushrooms join the feast, the loop is tight and four wilts lose it.",
+                loopSlots: 10, beltSpeed: 3f, openBowls: 2, bowlSize: 3, orders: "SMBSMLPMSBLP",
+                maxLaps: 3, compostLimit: 3, two: 240f, three: 200f, noWilt: true,
+                "MMS,SSB*,LPM", "MSS,BLP,MMP*", "SMB,LLP,SMM", "BBL,PSB*,SLP"), new Color(0.84f, 0.33f, 0.40f), "Boss"),
         };
 
         LevelDatabase db = LoadOrCreate<LevelDatabase>(DatabasePath, out _);
         var so = new SerializedObject(db);
         SerializedProperty list = Prop(so, "levels");
-        if (list.arraySize == 0) // keep an existing order if Aliya changed it
+        // Keep the existing order (Aliya may have changed it) and add any level that is missing.
+        var present = new HashSet<Object>();
+        for (int i = 0; i < list.arraySize; i++) present.Add(list.GetArrayElementAtIndex(i).objectReferenceValue);
+        foreach (PuzzleLevel lvl in levels)
         {
-            list.arraySize = levels.Count;
-            for (int i = 0; i < levels.Count; i++)
-                list.GetArrayElementAtIndex(i).objectReferenceValue = levels[i];
+            if (present.Contains(lvl)) continue;
+            list.arraySize++;
+            list.GetArrayElementAtIndex(list.arraySize - 1).objectReferenceValue = lvl;
+        }
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return db;
+    }
+
+    /// <summary>Sets a level's HUD badge colour and word, only if they are still unset.</summary>
+    private static PuzzleLevel Badge(PuzzleLevel level, Color color, string label)
+    {
+        var so = new SerializedObject(level);
+        SerializedProperty c = Prop(so, "badgeColor");
+        if (c.colorValue.a <= 0f)
+        {
+            c.colorValue = color;
+            Prop(so, "badgeLabel").stringValue = label;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
-        return db;
+        return level;
     }
 
     /// <summary>
@@ -404,6 +436,7 @@ public static class PixieGreyboxBuilder
         Wire(manager, "coverMaterial", mats.leafCover);
         Wire(manager, "ingredientMaterial", mats.ingredient);
         Wire(manager, "cratePrefab", FindModel("crate")); // empty = brown box
+        Wire(manager, "beltRenderer", loopGo.transform.Find("Belt").GetComponent<Renderer>());
         Wire(hud, "manager", manager);
         Wire(hud, "pipModel", AssetDatabase.LoadAssetAtPath<GameObject>(PixieArtImporter.MagePath));
         Wire(hud, "ingredientMaterial", mats.ingredient);
@@ -816,7 +849,7 @@ public static class PixieGreyboxBuilder
     }
 
     /// <summary>Restart uses LoadScene, which only works for scenes in Build Settings.</summary>
-    private static void AddSceneToBuildSettings(string path)
+    public static void AddSceneToBuildSettings(string path)
     {
         var scenes = EditorBuildSettings.scenes.Where(s => s.path != path).ToList();
         scenes.Insert(0, new EditorBuildSettingsScene(path, true));

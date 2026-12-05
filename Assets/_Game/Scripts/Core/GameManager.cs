@@ -42,6 +42,8 @@ public class GameManager : MonoBehaviour
 
     // ---------- state ----------
     public GameConfig Config { get; private set; }
+    /// <summary>Music, menu sounds and the mixer (lives on this same object).</summary>
+    public AudioManager Audio { get; private set; }
     public GameState State { get; private set; } = GameState.Menu;
     /// <summary>Level to play next (index into the LevelDatabase). -1 = not chosen yet.</summary>
     public int CurrentLevel { get; private set; } = -1;
@@ -60,6 +62,8 @@ public class GameManager : MonoBehaviour
             return;
         }
         Save.EnsureSize(LevelCount, System.Enum.GetValues(typeof(UpgradeId)).Length);
+        Audio = gameObject.AddComponent<AudioManager>();
+        Audio.Init(Config);
     }
 
     // ---------- state machine ----------
@@ -229,13 +233,44 @@ public class GameManager : MonoBehaviour
         return next < LevelCount && IsUnlocked(next) ? next : -1;
     }
 
-    public void GoToMenu()
+    /// <summary>Which menu screen to open when the menu scene loads (Splash only on a cold start).</summary>
+    public MenuScreen RequestedScreen { get; private set; } = MenuScreen.Splash;
+
+    /// <summary>Loads the menu scene and opens the given screen there (e.g. the Shop from a result).</summary>
+    public void GoToMenu(MenuScreen screen)
     {
-        // Until the menu scene exists (A4-3) this falls back to replaying the level.
+        RequestedScreen = screen;
         if (Application.CanStreamedLevelBeLoaded(Config.MenuScene))
             LoadScene(Config.MenuScene, GameState.Menu);
         else
-            RestartLevel();
+            RestartLevel(); // menu scene missing: keep playing instead of failing
+    }
+
+    // ---------- settings ----------
+
+    public float MusicVolume => Save.musicVolume;
+    public float SfxVolume => Save.sfxVolume;
+    public event System.Action VolumesChanged;
+
+    /// <summary>Sets a volume (0..1) and saves it at once, so it survives closing the game.</summary>
+    public void SetVolumes(float music, float sfx)
+    {
+        Save.musicVolume = Mathf.Clamp01(music);
+        Save.sfxVolume = Mathf.Clamp01(sfx);
+        SaveSystem.Save();
+        VolumesChanged?.Invoke();
+    }
+
+    /// <summary>Settings › Reset progress (after the player confirms).</summary>
+    public void ResetProgress()
+    {
+        float music = Save.musicVolume, sfx = Save.sfxVolume; // keep the player's volumes
+        SaveSystem.ResetAll();
+        Save.EnsureSize(LevelCount, System.Enum.GetValues(typeof(UpgradeId)).Length);
+        Save.musicVolume = music;
+        Save.sfxVolume = sfx;
+        SaveSystem.Save();
+        CoinsChanged?.Invoke(Save.coins);
     }
 
     private void LoadScene(string sceneName, GameState newState)

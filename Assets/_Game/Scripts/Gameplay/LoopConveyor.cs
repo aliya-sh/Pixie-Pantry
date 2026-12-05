@@ -51,12 +51,13 @@ public class LoopConveyor : MonoBehaviour
     public float FollowSpeed => followSpeed;
 
     /// <summary>Starts the belt for a level. activeBowls = only the open bowls.</summary>
+    /// <param name="extraSlots">Woven Ribbon upgrade: slots added to the level's loop.</param>
     public void Setup(PuzzleLevel level, IList<Bowl> activeBowls, CompostPot compost,
-        float hopTime, float hopHeight)
+        float hopTime, float hopHeight, int extraSlots = 0)
     {
         path.Build();
-        slots = new Ingredient[level.LoopSlots];
-        spacing = path.Length / level.LoopSlots;
+        slots = new Ingredient[level.LoopSlots + extraSlots];
+        spacing = path.Length / slots.Length;
         beltSpeed = level.BeltSpeed;
         maxLaps = level.MaxLaps;
         bowls.Clear();
@@ -176,4 +177,47 @@ public class LoopConveyor : MonoBehaviour
         n >= b ? (d > b && d <= n) : (d > b || d <= n);
 
     private void RaiseCount() => GameEvents.RaiseLoopCountChanged(Used, Capacity);
+
+    // ---------- used by the upgrades (A4) ----------
+
+    /// <summary>Queen's Blessing: takes back all food still waiting at the gate.</summary>
+    public List<Ingredient> TakeWaiting()
+    {
+        var taken = new List<Ingredient>(waiting);
+        waiting.Clear();
+        RaiseCount();
+        return taken;
+    }
+
+    /// <summary>
+    /// Enchanted Shelf: lifts up to 'max' pieces off the loop whose type no open bowl wants,
+    /// freeing their slots. The caller decides where the parked food goes.
+    /// </summary>
+    public List<Ingredient> ParkUnwanted(int max, System.Predicate<IngredientType> wanted)
+    {
+        var parked = new List<Ingredient>();
+        for (int k = 0; k < slots.Length && parked.Count < max; k++)
+        {
+            Ingredient item = slots[k];
+            if (item == null || wanted(item.Type)) continue;
+            slots[k] = null;
+            OnLoop--;
+            parked.Add(item);
+        }
+        if (parked.Count > 0)
+        {
+            TimeSinceChange = 0f; // the loop changed, so the jam timer starts again
+            RaiseCount();
+        }
+        return parked;
+    }
+
+    /// <summary>Pixie Helper: the piece on the loop that has ridden the most laps (or null).</summary>
+    public Ingredient Stalest()
+    {
+        Ingredient best = null;
+        foreach (Ingredient item in slots)
+            if (item != null && item.Laps > 0 && (best == null || item.Laps > best.Laps)) best = item;
+        return best;
+    }
 }

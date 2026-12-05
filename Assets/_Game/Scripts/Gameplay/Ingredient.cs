@@ -82,6 +82,17 @@ public class Ingredient : MonoBehaviour
     }
 
     /// <summary>Fully wilted look (used by the compost pot).</summary>
+    /// <summary>Fresh again (Pixie Helper, Frost Charm): laps back to 0 and the original colour.</summary>
+    public void ResetLaps()
+    {
+        Laps = 0;
+        tint.Restore();
+        transform.localScale = baseScale;
+    }
+
+    /// <summary>Parked on the Enchanted Shelf: it waits there and is not moved by the belt.</summary>
+    public void Park(Vector3 spot, float time, float height) => HopTo(spot, time, height, null);
+
     public void ShowWilted()
     {
         transform.localScale = baseScale;

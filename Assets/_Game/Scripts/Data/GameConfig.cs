@@ -16,6 +16,8 @@ public class GameConfig : ScriptableObject
     [SerializeField] private RewardSettings rewards = new RewardSettings();
     [Tooltip("Font, colours and sizes shared by every screen.")]
     [SerializeField] private UITheme theme;
+    [Tooltip("Mixer with exposed MusicVolume and SFXVolume (Settings sliders).")]
+    [SerializeField] private UnityEngine.Audio.AudioMixer mixer;
 
     [Header("Scenes (must be in Build Settings)")]
     [SerializeField] private string menuScene = "Menu";
@@ -25,6 +27,7 @@ public class GameConfig : ScriptableObject
     public UpgradeCatalog Upgrades => upgrades;
     public RewardSettings Rewards => rewards;
     public UITheme Theme => theme;
+    public UnityEngine.Audio.AudioMixer Mixer => mixer;
     public string MenuScene => menuScene;
     public string GameScene => gameScene;
 }
