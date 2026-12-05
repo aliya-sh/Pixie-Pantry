@@ -148,6 +148,29 @@ public static class UISprites
         return ToSprite(pixels, 1, h, Vector4.zero);
     });
 
+    /// <summary>A fairy wing: a big rounded upper lobe and a small lower lobe (white, tinted).</summary>
+    public static Sprite Wing => Icon("wing", p =>
+    {
+        float upper = Ellipse(p, new Vector2(0.06f, 0.12f), new Vector2(0.26f, 0.34f));
+        float lower = Ellipse(p, new Vector2(0.02f, -0.24f), new Vector2(0.16f, 0.2f));
+        return Sdf.Union(upper, lower);
+    });
+
+    /// <summary>A soft glowing dot: bright in the middle, fading out (pixie halo).</summary>
+    public static Sprite Glow => Get("glow", () => Colored(IconSize, (p, px) =>
+    {
+        float d = p.magnitude / 0.5f;           // 0 in the centre, 1 at the edge
+        float a = Mathf.Clamp01(1f - d);
+        return new Color(1f, 1f, 1f, a * a);    // squared: a soft, round falloff
+    }));
+
+    /// <summary>Approximate distance to an ellipse (good enough for soft icon edges).</summary>
+    private static float Ellipse(Vector2 p, Vector2 centre, Vector2 radii)
+    {
+        Vector2 q = new Vector2((p.x - centre.x) / radii.x, (p.y - centre.y) / radii.y);
+        return (q.magnitude - 1f) * Mathf.Min(radii.x, radii.y);
+    }
+
     /// <summary>A gold coin in full colour (not tinted).</summary>
     public static Sprite Coin => Get("coin", () => Colored(IconSize, CoinColor));
 
