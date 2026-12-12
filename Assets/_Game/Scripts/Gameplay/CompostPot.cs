@@ -14,6 +14,10 @@ public class CompostPot : MonoBehaviour
     [SerializeField] private Transform receivePoint;
     [SerializeField] private TMP_Text label;
 
+    [Header("Physics catch")]
+    [Tooltip("Radius of the trigger zone that catches wilted food (world units).")]
+    [SerializeField, Min(0.01f)] private float catchRadius = 0.25f;
+
     [Header("Feedback")]
     [SerializeField] private float receivePop = 0.2f;
     [SerializeField, Min(0.01f)] private float popTime = 0.25f;
@@ -24,6 +28,10 @@ public class CompostPot : MonoBehaviour
     private float hopHeight;
     private Vector3 bodyBaseScale;
     private Coroutine popRoutine;
+    private TriggerCatcher catcher;
+    // Wilted food on its way to the pot; each one is swallowed once.
+    private readonly System.Collections.Generic.HashSet<Ingredient> incoming =
+        new System.Collections.Generic.HashSet<Ingredient>();
 
     public int Count { get; private set; }
 
@@ -34,6 +42,11 @@ public class CompostPot : MonoBehaviour
         this.hopTime = hopTime;
         this.hopHeight = hopHeight;
         bodyBaseScale = body.localScale;
+        if (catcher == null) // physics: food is swallowed when it touches this trigger zone
+        {
+            catcher = TriggerCatcher.Add(receivePoint.gameObject, catchRadius);
+            catcher.Caught += OnCaught;
+        }
         Count = 0;
         UpdateLabel();
         gameObject.SetActive(freshnessOn); // no Freshness = no pot on screen
@@ -50,12 +63,25 @@ public class CompostPot : MonoBehaviour
         GameEvents.RaiseCompostChanged(Count, limit);
 
         // 'item' is a parameter that is never changed, so the lambda can safely use it.
-        item.HopTo(receivePoint.position, hopTime, hopHeight, () =>
-        {
-            Destroy(item.gameObject);
-            if (popRoutine != null) StopCoroutine(popRoutine);
-            popRoutine = StartCoroutine(Juice.Pop(body, bodyBaseScale, receivePop, popTime));
-        });
+        // The end of the hop is only a safety net: normally the trigger zone catches it first.
+        incoming.Add(item);
+        item.HopTo(receivePoint.position, hopTime, hopHeight, () => Swallow(item));
+    }
+
+    /// <summary>OnTriggerEnter of the catch zone.</summary>
+    private void OnCaught(Ingredient item)
+    {
+        if (!incoming.Contains(item)) return;
+        item.Caught();
+        Swallow(item);
+    }
+
+    private void Swallow(Ingredient item)
+    {
+        if (item == null || !incoming.Remove(item)) return; // already swallowed
+        Destroy(item.gameObject);
+        if (popRoutine != null) StopCoroutine(popRoutine);
+        popRoutine = StartCoroutine(Juice.Pop(body, bodyBaseScale, receivePop, popTime));
     }
 
     private void UpdateLabel()

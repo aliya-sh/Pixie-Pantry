@@ -39,7 +39,8 @@ public class InputController : MonoBehaviour
         if (IsOverUI(screenPos)) return; // a button press must not also tap the crate behind it
 
         Ray ray = cam.ScreenPointToRay(screenPos);
-        if (Physics.Raycast(ray, out RaycastHit hit, maxRayDistance, tapLayers))
+        // Ignore triggers: the catch zones and the food's trigger spheres must never eat a tap.
+        if (Physics.Raycast(ray, out RaycastHit hit, maxRayDistance, tapLayers, QueryTriggerInteraction.Ignore))
         {
             // The collider is on the crate root, but GetComponentInParent also works if it's on a child.
             Crate crate = hit.collider.GetComponentInParent<Crate>();

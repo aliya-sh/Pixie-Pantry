@@ -24,6 +24,8 @@ public class Ingredient : MonoBehaviour
     private Vector3 target;
     private Vector3 baseScale;
     private TintSet tint;
+    private Coroutine hop;        // the running hop, so a catch zone can stop it
+    private SphereCollider body;  // trigger collider: lets bowls and the pot catch it
 
     /// <summary>
     /// Builds an ingredient: the downloaded model if the type has one, otherwise a
@@ -57,6 +59,13 @@ public class Ingredient : MonoBehaviour
         item.baseScale = go.transform.localScale;
         item.target = go.transform.position;
         item.tint = new TintSet(go); // after the colour is set, so "original" = the food colour
+
+        // A small trigger sphere, so the physics catch zones on bowls and the pot notice it.
+        // A trigger never pushes anything; Ignore Raycast keeps taps going to the crates.
+        item.body = go.AddComponent<SphereCollider>();
+        item.body.isTrigger = true;
+        item.body.radius = 0.5f * size / Mathf.Max(0.0001f, go.transform.localScale.x);
+        go.layer = TriggerCatcher.IgnoreRaycastLayer;
         return item;
     }
 
@@ -104,7 +113,19 @@ public class Ingredient : MonoBehaviour
     {
         State = IngredientState.Hopping;
         transform.localScale = baseScale; // stop any pulse mid-way
-        StartCoroutine(Juice.Hop(transform, end, time, height, onLanded));
+        if (hop != null) StopCoroutine(hop);
+        hop = StartCoroutine(Juice.Hop(transform, end, time, height, onLanded));
+    }
+
+    /// <summary>
+    /// A catch zone caught it in the air: stop the hop (so its onLanded never runs twice)
+    /// and switch the collider off, because it has arrived.
+    /// </summary>
+    public void Caught()
+    {
+        if (hop != null) StopCoroutine(hop);
+        hop = null;
+        if (body != null) body.enabled = false;
     }
 
     private void Update()
