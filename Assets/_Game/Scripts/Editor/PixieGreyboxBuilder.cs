@@ -6,6 +6,7 @@ using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using Unity.Cinemachine;
 using UnityEngine.EventSystems;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
@@ -78,6 +79,8 @@ public static class PixieGreyboxBuilder
     private const float QueenHeight = 1.2f;
     private const string QueenIdleState = "Idle_A";
     private const string QueenCheerState = "Interact"; // the rig has no Cheer clip
+    private const string QueenFlinchState = "Hit_A";   // a refused crate: a small flinch
+    private const string QueenSadState = "Hit_B";      // the level is lost
     private const string QueenControllerPath = ArtDir + "/Mage/QueenMirabel.controller";
 
     // Decoration: bottom corners (below the loop, above the buttons) and beside the shelf.
@@ -693,6 +696,19 @@ public static class PixieGreyboxBuilder
         // Step back along the view direction so the board centre is in the middle of the screen.
         go.transform.position = BoardCentre - go.transform.forward * CameraDistance;
         go.AddComponent<AudioListener>();
+
+        // Cinemachine (course topic): the brain on the real camera copies whatever the active
+        // CinemachineCamera says. Ours is a FIXED camera (no Follow / LookAt target) in exactly
+        // the same spot, with an Impulse Listener so GameFeedback can shake it with impulses.
+        go.AddComponent<CinemachineBrain>();
+        var vcamGo = new GameObject("Fixed Camera (Cinemachine)");
+        vcamGo.transform.SetPositionAndRotation(go.transform.position, go.transform.rotation);
+        CinemachineCamera vcam = vcamGo.AddComponent<CinemachineCamera>();
+        vcam.Lens = LensSettings.FromCamera(cam); // same orthographic size and clip planes
+        CinemachineImpulseListener listener = vcamGo.AddComponent<CinemachineImpulseListener>();
+        listener.UseCameraSpace = true; // shake along the screen's own left/right and up/down
+        listener.Gain = 1f;
+        listener.ChannelMask = 1;
         return cam;
     }
 
@@ -865,6 +881,15 @@ public static class PixieGreyboxBuilder
         Wire(feedback, "serveBurst", burst);
         Wire(feedback, "wiltPuff", puff);
         Wire(feedback, "cameraTransform", cam.transform);
+
+        // Cinemachine impulse: one source for every shake. Uniform = same strength for any
+        // listener, Rumble = a short wobble. Strength and length are set per shake in code.
+        CinemachineImpulseSource impulse = go.AddComponent<CinemachineImpulseSource>();
+        impulse.ImpulseDefinition.ImpulseType = CinemachineImpulseDefinition.ImpulseTypes.Uniform;
+        impulse.ImpulseDefinition.ImpulseShape = CinemachineImpulseDefinition.ImpulseShapes.Rumble;
+        impulse.ImpulseDefinition.ImpulseChannel = 1;
+        impulse.DefaultVelocity = new Vector3(1f, 0.6f, 0f); // diagonal on screen (camera space)
+        Wire(feedback, "impulse", impulse);
         Wire(feedback, "popLayer", canvas.GetComponent<RectTransform>());
 
         // Kenney interface sounds; a missing file leaves the slot empty -> generated tone.
@@ -920,7 +945,7 @@ public static class PixieGreyboxBuilder
 
     /// <summary>
     /// Queen Mirabel: the KayKit Mage inside the loop, with an Animator Controller holding
-    /// Idle_A (default) and Interact (win). No Mage file = no queen; no clips = she stands still.
+    /// Idle_A (default) plus Cheer, Flinch and Sad reactions on triggers. No Mage file = no queen; no clips = she stands still.
     /// </summary>
     private static void BuildQueen()
     {
@@ -949,24 +974,54 @@ public static class PixieGreyboxBuilder
             .Where(c => !c.name.StartsWith("__preview__"))
             .ToArray();
         AnimationClip idle = clips.FirstOrDefault(c => c.name == QueenIdleState);
-        AnimationClip cheer = clips.FirstOrDefault(c => c.name == QueenCheerState);
         if (idle == null)
         {
             Debug.LogWarning("Builder: no Idle_A clip found in Rig_Medium_General.fbx, so Queen Mirabel stays still.");
             return null;
         }
-        if (cheer == null)
-            Debug.LogWarning("Builder: no Interact clip found, so Queen Mirabel will only jump when you win (no cheer animation).");
 
         // Made fresh each build so it always matches the current clips.
         AssetDatabase.DeleteAsset(QueenControllerPath);
         var controller = UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(QueenControllerPath);
         UnityEditor.Animations.AnimatorStateMachine sm = controller.layers[0].stateMachine;
+
+        // State 1: Idle (default, loops).
         UnityEditor.Animations.AnimatorState idleState = sm.AddState(QueenIdleState);
         idleState.motion = idle;
         sm.defaultState = idleState;
-        if (cheer != null) sm.AddState(QueenCheerState).motion = cheer;
+
+        // States 2-4: each starts from Any State when its trigger is set, plays once, then
+        // goes back to Idle on its own (exit time). QueenMirabel only sets the triggers.
+        AddReaction(controller, sm, idleState, clips, QueenCheerState, QueenMirabel.WinTrigger);
+        AddReaction(controller, sm, idleState, clips, QueenFlinchState, QueenMirabel.FlinchTrigger);
+        AddReaction(controller, sm, idleState, clips, QueenSadState, QueenMirabel.LoseTrigger);
         return controller;
+    }
+
+    /// <summary>Adds one reaction state: Any State --trigger--> state --exit time--> Idle.</summary>
+    private static void AddReaction(UnityEditor.Animations.AnimatorController controller,
+        UnityEditor.Animations.AnimatorStateMachine sm, UnityEditor.Animations.AnimatorState idle,
+        AnimationClip[] clips, string clipName, string trigger)
+    {
+        AnimationClip clip = clips.FirstOrDefault(c => c.name == clipName);
+        if (clip == null)
+        {
+            Debug.LogWarning($"Builder: no {clipName} clip in Rig_Medium_General.fbx, so Queen Mirabel skips that reaction.");
+            return;
+        }
+        controller.AddParameter(trigger, AnimatorControllerParameterType.Trigger);
+        UnityEditor.Animations.AnimatorState state = sm.AddState(clipName);
+        state.motion = clip;
+
+        UnityEditor.Animations.AnimatorStateTransition enter = sm.AddAnyStateTransition(state);
+        enter.AddCondition(UnityEditor.Animations.AnimatorConditionMode.If, 0f, trigger);
+        enter.canTransitionToSelf = false; // a second trigger mid-reaction does not restart it
+        enter.duration = 0.1f;
+
+        UnityEditor.Animations.AnimatorStateTransition back = state.AddTransition(idle);
+        back.hasExitTime = true;
+        back.exitTime = 0.95f; // when the clip is almost done
+        back.duration = 0.2f;
     }
 
     /// <summary>

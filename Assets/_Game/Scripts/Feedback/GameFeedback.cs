@@ -1,6 +1,7 @@
 using System.Collections;
 using UnityEngine;
 using TMPro;
+using Unity.Cinemachine;
 
 /// <summary>
 /// All the "juice": sounds, particles, camera shake and number pops. It only LISTENS to
@@ -44,7 +45,10 @@ public class GameFeedback : MonoBehaviour
     [SerializeField] private Color serveColor = Color.white;
     [SerializeField] private Color wiltColor = new Color(0.45f, 0.33f, 0.22f);
 
-    [Header("Camera shake (X and Z, because the camera looks down)")]
+    [Header("Camera shake (Cinemachine impulse)")]
+    [Tooltip("Sends the shake to the CinemachineCamera's Impulse Listener. Empty = the old code shake on cameraTransform.")]
+    [SerializeField] private CinemachineImpulseSource impulse;
+    [Tooltip("Only used when there is no impulse source (fallback).")]
     [SerializeField] private Transform cameraTransform;
     [SerializeField, Min(0f)] private float rejectShake = 0.12f;
     [SerializeField, Min(0f)] private float loseShake = 0.35f;
@@ -199,6 +203,14 @@ public class GameFeedback : MonoBehaviour
 
     private void Shake(float amount, float time)
     {
+        // Cinemachine: the impulse source sends a signal, the camera's Impulse Listener
+        // shakes the view, and the brain puts the camera back afterwards by itself.
+        if (impulse != null)
+        {
+            impulse.ImpulseDefinition.ImpulseDuration = time;
+            impulse.GenerateImpulseWithForce(amount);
+            return;
+        }
         if (cameraTransform == null) return;
         if (shakeRoutine != null) StopCoroutine(shakeRoutine);
         // Always back to the saved start position, so shakes never drift the camera.

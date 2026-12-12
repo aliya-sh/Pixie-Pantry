@@ -2,68 +2,74 @@ using System.Collections;
 using UnityEngine;
 
 /// <summary>
-/// Queen Mirabel, the fairy who watches the pantry. She idles, and when a level is won she
-/// cheers (plays the cheer clip a few times) and does little happy jumps.
-/// If her model or animation clips are missing, the animation part is skipped; the jumps
-/// still work because they only move her Transform.
+/// Queen Mirabel, the fairy who watches the pantry (course topic: Animation).
+/// Her Animator Controller has four states, built by Pixie Pantry > Build Scene:
+///   Idle_A (default, loops)  -  Cheer (level won)  -  Flinch (a crate was refused)  -  Sad (level lost).
+/// This script never picks a clip itself: it only sets a trigger parameter, and the
+/// Animator's transitions (Any State -> reaction -> back to Idle) do the rest.
+/// On a win she also does little happy jumps; those move her Transform, so they work
+/// even without a model or animations.
 /// </summary>
 public class QueenMirabel : MonoBehaviour
 {
+    // Trigger parameter names, shared with the builder that creates the controller.
+    public const string WinTrigger = "Win";
+    public const string FlinchTrigger = "Flinch";
+    public const string LoseTrigger = "Lose";
+
     [SerializeField] private Animator animator;
-    [Tooltip("Animator state played normally.")]
-    [SerializeField] private string idleState = "Idle_A";
-    [Tooltip("Animator state played on a win (the rig has no Cheer clip, Interact looks happy).")]
-    [SerializeField] private string cheerState = "Interact";
-    [Tooltip("How many times the cheer clip plays in a row.")]
-    [SerializeField, Min(1)] private int cheerRepeats = 3;
 
     [Header("Happy jumps")]
     [SerializeField, Min(0)] private int jumps = 3;
     [SerializeField, Min(0f)] private float jumpHeight = 0.5f;
     [SerializeField, Min(0.05f)] private float jumpTime = 0.35f;
 
-    private int idleHash;
-    private int cheerHash;
-    private int cheersLeft;
+    // Hashing the names once is faster than passing strings every time.
+    private static readonly int WinHash = Animator.StringToHash(WinTrigger);
+    private static readonly int FlinchHash = Animator.StringToHash(FlinchTrigger);
+    private static readonly int LoseHash = Animator.StringToHash(LoseTrigger);
 
     private void Awake()
     {
         if (animator == null) animator = GetComponentInChildren<Animator>();
-        idleHash = Animator.StringToHash(idleState);
-        cheerHash = Animator.StringToHash(cheerState);
     }
 
-    private void OnEnable() => GameEvents.LevelWon += OnLevelWon;
-    private void OnDisable() => GameEvents.LevelWon -= OnLevelWon;
-
-    private void Update()
+    private void OnEnable()
     {
-        if (!CanPlay(idleHash)) return;
+        GameEvents.LevelWon += OnLevelWon;
+        GameEvents.LevelLost += OnLevelLost;
+        GameEvents.CrateRejected += OnCrateRejected;
+    }
 
-        // When a clip finishes (normalizedTime >= 1): cheer again if repeats are left,
-        // otherwise go back to idle. Replaying idle also keeps it going if Loop Time is off.
-        AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
-        if (state.normalizedTime < 1f || animator.IsInTransition(0)) return;
-
-        if (cheersLeft > 0 && CanPlay(cheerHash))
-        {
-            cheersLeft--;
-            animator.Play(cheerHash, 0, 0f);
-        }
-        else
-        {
-            animator.Play(idleHash, 0, 0f);
-        }
+    private void OnDisable()
+    {
+        GameEvents.LevelWon -= OnLevelWon;
+        GameEvents.LevelLost -= OnLevelLost;
+        GameEvents.CrateRejected -= OnCrateRejected;
     }
 
     private void OnLevelWon(int stars, float time)
     {
-        if (CanPlay(cheerHash))
-        {
-            cheersLeft = cheerRepeats - 1; // the first one starts now
-            animator.Play(cheerHash, 0, 0f);
-        }
+        Trigger(WinHash);
         StartCoroutine(HappyJumps());
+    }
+
+    private void OnLevelLost(LoseReason reason) => Trigger(LoseHash);
+
+    private void OnCrateRejected(Crate crate) => Trigger(FlinchHash);
+
+    /// <summary>Sets a trigger only if the controller has it (no clip = no parameter = no error).</summary>
+    private void Trigger(int hash)
+    {
+        if (animator == null || animator.runtimeAnimatorController == null) return;
+        foreach (AnimatorControllerParameter p in animator.parameters)
+        {
+            if (p.nameHash == hash)
+            {
+                animator.SetTrigger(hash);
+                return;
+            }
+        }
     }
 
     /// <summary>Small hops on the spot: a Hop whose end point is where she already stands.</summary>
@@ -73,8 +79,4 @@ public class QueenMirabel : MonoBehaviour
         for (int i = 0; i < jumps; i++)
             yield return Juice.Hop(transform, home, jumpTime, jumpHeight, null);
     }
-
-    /// <summary>HasState guard: Play() on a missing state would log an error.</summary>
-    private bool CanPlay(int stateHash) =>
-        animator != null && animator.runtimeAnimatorController != null && animator.HasState(0, stateHash);
 }
