@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ff30186ac8e40104fb52c5a0ac355fae, type: 3}
+  m_Name: World5_QueensPalace
+  m_EditorClassIdentifier: Assembly-CSharp::WorldEnvironment
+  worldName: Queen's Palace
+  groundColor: {r: 0.98, g: 0.88, b: 0.9, a: 1}
+  skyColor: {r: 0.95, g: 0.72, b: 0.8, a: 1}
+  lightColor: {r: 1, g: 0.92, b: 0.8, a: 1}
+  lightIntensity: 1.3
+  ambientColor: {r: 0.8, g: 0.7, b: 0.74, a: 1}
+  effect: 5
+  effectColor: {r: 1, g: 0.85, b: 0.35, a: 1}
+  effectRate: 12
+  props:
+  - model: {fileID: 919132149155446097, guid: a4f12a12ab0175b4cb8752c25bd50a85, type: 3}
+    position: {x: -3.7, y: 0, z: -4.7}
+    size: 2.8
+    turnY: 20
+  - model: {fileID: 919132149155446097, guid: ba5230fcb9b0e24478c0c4292bec7968, type: 3}
+    position: {x: 4, y: 0, z: -4.5}
+    size: 2.2
+    turnY: -20
+  - model: {fileID: 919132149155446097, guid: f40dc4c1e44ec7c4ab150a9d92bbf096, type: 3}
+    position: {x: -1.6, y: 0, z: -5}
+    size: 1.1
+    turnY: 0
+  - model: {fileID: 919132149155446097, guid: 1ddca980cb55e694a8317c6fe4f61cc7, type: 3}
+    position: {x: 0.4, y: 0, z: -5.7}
+    size: 1.1
+    turnY: 15
+  - model: {fileID: 919132149155446097, guid: f40dc4c1e44ec7c4ab150a9d92bbf096, type: 3}
+    position: {x: 2.4, y: 0, z: -5.4}
+    size: 1.1
+    turnY: 0

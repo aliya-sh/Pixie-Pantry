@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ff30186ac8e40104fb52c5a0ac355fae, type: 3}
+  m_Name: World2_HoneybeeOrchard
+  m_EditorClassIdentifier: Assembly-CSharp::WorldEnvironment
+  worldName: Honeybee Orchard
+  groundColor: {r: 0.93, g: 0.94, b: 0.8, a: 1}
+  skyColor: {r: 0.96, g: 0.86, b: 0.62, a: 1}
+  lightColor: {r: 1, g: 0.95, b: 0.84, a: 1}
+  lightIntensity: 1.25
+  ambientColor: {r: 0.78, g: 0.74, b: 0.62, a: 1}
+  effect: 2
+  effectColor: {r: 1, g: 0.85, b: 0.3, a: 1}
+  effectRate: 8
+  props:
+  - model: {fileID: 919132149155446097, guid: 22679d008964b9e4a97472b9aa78b726, type: 3}
+    position: {x: -3.9, y: 0, z: -4.4}
+    size: 2
+    turnY: 20
+  - model: {fileID: 919132149155446097, guid: 35fa2bee9b26bee4e9dcbe935e87d702, type: 3}
+    position: {x: 4, y: 0, z: -4.5}
+    size: 1.9
+    turnY: -30
+  - model: {fileID: 919132149155446097, guid: af72c9cf8f2a1e947b41ed65b672190f, type: 3}
+    position: {x: -1.6, y: 0, z: -5.4}
+    size: 1.1
+    turnY: 30
+  - model: {fileID: 919132149155446097, guid: 31e258ed016e3ba4a89e88dff61fc4bf, type: 3}
+    position: {x: -0.5, y: 0, z: -5.9}
+    size: 0.55
+    turnY: 10
+  - model: {fileID: 919132149155446097, guid: 18b92147d04a4ab4e88b6f8c8577c955, type: 3}
+    position: {x: 0.5, y: 0, z: -5.8}
+    size: 0.6
+    turnY: 0
+  - model: {fileID: 919132149155446097, guid: 698fe32f6b130294cb7878c81f614f6d, type: 3}
+    position: {x: 1.5, y: 0, z: -5.7}
+    size: 0.5
+    turnY: 40

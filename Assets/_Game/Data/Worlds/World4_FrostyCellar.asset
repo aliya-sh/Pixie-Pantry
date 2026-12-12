@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ff30186ac8e40104fb52c5a0ac355fae, type: 3}
+  m_Name: World4_FrostyCellar
+  m_EditorClassIdentifier: Assembly-CSharp::WorldEnvironment
+  worldName: Frosty Cellar
+  groundColor: {r: 0.86, g: 0.93, b: 0.98, a: 1}
+  skyColor: {r: 0.72, g: 0.84, b: 0.95, a: 1}
+  lightColor: {r: 0.88, g: 0.95, b: 1, a: 1}
+  lightIntensity: 1.15
+  ambientColor: {r: 0.7, g: 0.78, b: 0.88, a: 1}
+  effect: 4
+  effectColor: {r: 1, g: 1, b: 1, a: 1}
+  effectRate: 14
+  props:
+  - model: {fileID: 919132149155446097, guid: 0d00ba4e324d3474eb943b2eedc8d83e, type: 3}
+    position: {x: -3.8, y: 0, z: -4.6}
+    size: 2.4
+    turnY: 0
+  - model: {fileID: 919132149155446097, guid: 5ab708fb1159ac44291c5ee24d8f77f0, type: 3}
+    position: {x: 4, y: 0, z: -4.3}
+    size: 1
+    turnY: 30
+  - model: {fileID: 919132149155446097, guid: 1801d7a32bb911d4abfe991ce6b443d2, type: 3}
+    position: {x: -1.5, y: 0, z: -5.3}
+    size: 0.8
+    turnY: 0
+  - model: {fileID: 919132149155446097, guid: f8ddfe4f26b28ef4d873d3ed96810208, type: 3}
+    position: {x: -0.6, y: 0, z: -5.8}
+    size: 0.7
+    turnY: 20
+  - model: {fileID: 919132149155446097, guid: 7c267577369134b4290fdc9a22783f51, type: 3}
+    position: {x: 1, y: 0, z: -5.6}
+    size: 1
+    turnY: -15
+  - model: {fileID: 919132149155446097, guid: 18b92147d04a4ab4e88b6f8c8577c955, type: 3}
+    position: {x: 3.8, y: 0, z: -5.7}
+    size: 0.7
+    turnY: 0

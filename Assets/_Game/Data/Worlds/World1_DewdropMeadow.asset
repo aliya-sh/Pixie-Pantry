@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ff30186ac8e40104fb52c5a0ac355fae, type: 3}
+  m_Name: World1_DewdropMeadow
+  m_EditorClassIdentifier: Assembly-CSharp::WorldEnvironment
+  worldName: Dewdrop Meadow
+  groundColor: {r: 0.93, g: 0.9, b: 0.99, a: 1}
+  skyColor: {r: 0.8, g: 0.74, b: 0.93, a: 1}
+  lightColor: {r: 1, g: 1, b: 1, a: 1}
+  lightIntensity: 1.2
+  ambientColor: {r: 0.72, g: 0.69, b: 0.8, a: 1}
+  effect: 1
+  effectColor: {r: 1, g: 0.74, b: 0.84, a: 1}
+  effectRate: 5
+  props:
+  - model: {fileID: 919132149155446097, guid: d2054438ee83b254ab7678eed8ab47c6, type: 3}
+    position: {x: -3.9, y: 0, z: -4.1}
+    size: 1.6
+    turnY: 20
+  - model: {fileID: 919132149155446097, guid: f0c9d4c2b2d6c07469f7d5c623cd0f52, type: 3}
+    position: {x: 3.9, y: 0, z: -4.1}
+    size: 1.6
+    turnY: -35
+  - model: {fileID: 919132149155446097, guid: 2b7ff68cd7641924abac2890cd010c7c, type: 3}
+    position: {x: -4.5, y: 0, z: 5.2}
+    size: 0.7
+    turnY: 160
+  - model: {fileID: 919132149155446097, guid: 0c1f41929e5b32e4dbb8f8cc5359a41d, type: 3}
+    position: {x: 4.5, y: 0, z: 5.2}
+    size: 1
+    turnY: 180
