@@ -54,7 +54,15 @@ public static class PixieBuildTools
 
     private static void Build(BuildTarget target, string path)
     {
-        string[] scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+        // A scene deleted from the project can stay listed in Build Settings, and BuildPlayer
+        // then fails on its path. Drop such entries from the list before building.
+        EditorBuildSettingsScene[] existing = EditorBuildSettings.scenes.Where(s => File.Exists(s.path)).ToArray();
+        if (existing.Length != EditorBuildSettings.scenes.Length)
+        {
+            Debug.LogWarning("Pixie Pantry: removed missing scenes from Build Settings.");
+            EditorBuildSettings.scenes = existing;
+        }
+        string[] scenes = existing.Where(s => s.enabled).Select(s => s.path).ToArray();
         if (scenes.Length == 0)
         {
             EditorUtility.DisplayDialog("Build", "No scenes in Build Settings. Run Pixie Pantry > Build Scene first.", "OK");
@@ -64,12 +72,27 @@ public static class PixieBuildTools
         BuildReport report = BuildPipeline.BuildPlayer(scenes, path, target, BuildOptions.None);
         if (report.summary.result == BuildResult.Succeeded)
         {
-            Debug.Log($"Pixie Pantry: build finished ({report.summary.totalSize / (1024 * 1024)} MB) at {path}");
+            // report.summary.totalSize also counts files that are never shipped (the IL2CPP backup
+            // folder on Android is ~650 MB), so measure what the player actually gets instead.
+            Debug.Log($"Pixie Pantry: build finished ({ShippedSize(path) / (1024 * 1024)} MB to ship) at {path}");
             EditorUtility.RevealInFinder(path);
         }
         else
         {
             Debug.LogError($"Pixie Pantry: build failed ({report.summary.result}). See the Console for details.");
         }
+    }
+
+    /// <summary>
+    /// Android: the .apk file itself. Windows: the whole build folder, minus Unity's
+    /// "DoNotShip" / "DontShip" debug folders that are not given to players.
+    /// </summary>
+    private static long ShippedSize(string path)
+    {
+        if (path.EndsWith(".apk")) return new FileInfo(path).Length;
+        return new DirectoryInfo(Path.GetDirectoryName(path))
+            .GetFiles("*", SearchOption.AllDirectories)
+            .Where(f => !f.FullName.Contains("DoNotShip") && !f.FullName.Contains("DontShip"))
+            .Sum(f => f.Length);
     }
 }

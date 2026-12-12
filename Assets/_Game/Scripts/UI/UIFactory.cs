@@ -224,6 +224,49 @@ public static class UIFactory
         return button;
     }
 
+    /// <summary>
+    /// A button that is one picture from the UI sheet (e.g. the painted "Play" button), with
+    /// the same press animation and click sound as the kit buttons. The picture keeps its shape.
+    /// </summary>
+    public static Button SpriteButton(string name, Transform parent, Sprite sprite)
+    {
+        Image img = Image(name, parent, sprite, Color.white, true);
+        img.preserveAspect = true;
+        img.gameObject.AddComponent<CanvasGroup>();
+        var button = img.gameObject.AddComponent<Button>();
+        button.targetGraphic = img;
+        ColorBlock colors = button.colors;
+        colors.pressedColor = new Color(0.9f, 0.9f, 0.9f);
+        colors.fadeDuration = 0.05f;
+        button.colors = colors;
+        img.gameObject.AddComponent<ButtonFeel>();
+        return button;
+    }
+
+    /// <summary>
+    /// A painted panel from the UI sheet, 9-sliced so it stretches to any size: the corners
+    /// (flowers, ribbon ends) keep their shape and only the middle stretches. 'cornerScale'
+    /// draws the corners bigger than the sheet's pixels (2 = twice as big).
+    /// Returns null if the sheet isn't sliced, so the caller can use a code-drawn card instead.
+    /// </summary>
+    public static Image SheetPanel(string name, Transform parent, string spriteName, float cornerScale, bool blocksTaps)
+    {
+        Sprite sprite = Theme.Sheet(spriteName);
+        if (sprite == null) return null;
+        Image img = Image(name, parent, sprite, Color.white, blocksTaps);
+        img.type = UnityEngine.UI.Image.Type.Sliced;
+        img.preserveAspect = false;
+        img.pixelsPerUnitMultiplier = 1f / Mathf.Max(0.01f, cornerScale);
+        return img;
+    }
+
+    /// <summary>The UI sheet's sprite with this name, or 'fallback' if the sheet isn't sliced.</summary>
+    public static Sprite SheetOr(string spriteName, Sprite fallback)
+    {
+        Sprite s = Theme.Sheet(spriteName);
+        return s != null ? s : fallback;
+    }
+
     /// <summary>Greys a button out (half transparent) and turns off taps, or brings it back.</summary>
     public static void SetInteractable(Button button, bool on)
     {
@@ -277,7 +320,7 @@ public static class UIFactory
     public static TextMeshProUGUI CoinLabel(string name, Transform parent, float size, Color textColor)
     {
         RectTransform root = Rect(name, parent);
-        Image coin = Icon("Coin", root, UISprites.Coin, Color.white, size * 1.15f);
+        Image coin = Icon("Coin", root, SheetOr("icon_coin", UISprites.Coin), Color.white, size * 1.15f);
         Place(coin.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, coin.rectTransform.sizeDelta);
         TextMeshProUGUI t = Text("Amount", root, "0", size, textColor, TextAlignmentOptions.Left, true);
         Stretch(t.rectTransform);

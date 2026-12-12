@@ -30,6 +30,7 @@ public static class PixieGreyboxBuilder
     private const string Root = "Assets/_Game";
     private const string IngredientsDir = Root + "/Data/Ingredients";
     private const string LevelsDir = Root + "/Data/Levels";
+    private const string WorldsDir = Root + "/Data/Worlds";
     private const string MaterialsDir = Root + "/Materials";
     private const string ArtDir = Root + "/Art";
     private const string ScenePath = Root + "/Scenes/Pantry.unity";
@@ -105,7 +106,8 @@ public static class PixieGreyboxBuilder
 
         EnsureFolders();
         Dictionary<char, IngredientType> food = BuildIngredients();
-        BuildLevels(food);
+        LevelDatabase levelData = BuildLevels(food);
+        BuildWorlds(levelData);
         Materials mats = BuildMaterials();
         AssetDatabase.SaveAssets();
 
@@ -133,7 +135,7 @@ public static class PixieGreyboxBuilder
 
     private static void EnsureFolders()
     {
-        foreach (string dir in new[] { IngredientsDir, LevelsDir, MaterialsDir, Root + "/Scenes", Root + "/Art" })
+        foreach (string dir in new[] { IngredientsDir, LevelsDir, WorldsDir, MaterialsDir, Root + "/Scenes", Root + "/Art" })
         {
             if (AssetDatabase.IsValidFolder(dir)) continue;
             Directory.CreateDirectory(dir);
@@ -165,6 +167,10 @@ public static class PixieGreyboxBuilder
             { 'L', Ingredient("Lemon", new Color(0.97f, 0.80f, 0.20f), PrimitiveType.Capsule) },
             { 'P', Ingredient("Pear", new Color(0.49f, 0.76f, 0.42f), PrimitiveType.Cylinder) },
             { 'M', Ingredient("Mushroom", new Color(0.66f, 0.45f, 0.43f), PrimitiveType.Cube) }, // used from A4
+            // Final project: three more foods for worlds 2-5 (levels 6-25).
+            { 'G', Ingredient("Grapes", new Color(0.58f, 0.36f, 0.74f), PrimitiveType.Sphere) },
+            { 'C', Ingredient("Carrot", new Color(0.96f, 0.55f, 0.20f), PrimitiveType.Capsule) },
+            { 'U', Ingredient("Cupcake", new Color(0.98f, 0.72f, 0.82f), PrimitiveType.Cylinder) },
         };
     }
 
@@ -229,6 +235,111 @@ public static class PixieGreyboxBuilder
                 loopSlots: 10, beltSpeed: 3f, openBowls: 2, bowlSize: 3, orders: "SMBSMLPMSBLP",
                 maxLaps: 3, compostLimit: 3, two: 240f, three: 200f, noWilt: true,
                 "MMS,SSB*,LPM", "MSS,BLP,MMP*", "SMB,LLP,SMM", "BBL,PSB*,SLP"), new Color(0.84f, 0.33f, 0.40f), "Boss"),
+
+            // Final project: levels 6-25 in worlds of five (the fifth of each world is a Boss).
+            // Made with Docs/tools/level_gen.py and checked by the rule simulator level_sim.py:
+            // careful play wins them, careless play mostly loses. Worlds: 2 Honeybee Orchard,
+            // 3 Moonlit Mill, 4 Frosty Cellar, 5 Queen's Palace.
+            Badge(Level("Level06_GrapeArbor", f, "Grape Arbor",
+                "New food: grapes! Purple grapes join the orders.",
+                loopSlots: 11, beltSpeed: 3.0f, openBowls: 3, bowlSize: 3, orders: "LBBLGGSS",
+                maxLaps: 0, compostLimit: 3, two: 50f, three: 30f, noWilt: false,
+                "LLB,SGG,SSSL", "GSB,BLL,GL", "BBB,GGS"), new Color(0.95f, 0.66f, 0.18f), ""),
+            Badge(Level("Level07_BumbleLane", f, "Bumble Lane",
+                "Two bowls again. Look at Next: before you tap!",
+                loopSlots: 9, beltSpeed: 3.0f, openBowls: 2, bowlSize: 3, orders: "BLSSPLLPGB",
+                maxLaps: 0, compostLimit: 2, two: 85f, three: 60f, noWilt: false,
+                "PPG,LL*", "PLBB,BLL,GLB", "LLP,SLS,SB", "SSS,PGPB"), new Color(0.95f, 0.66f, 0.18f), ""),
+            Badge(Level("Level08_HiddenHives", f, "Hidden Hives",
+                "Leaf-covered crates hide their food until they reach the front.",
+                loopSlots: 9, beltSpeed: 3.0f, openBowls: 2, bowlSize: 4, orders: "GSSGLB",
+                maxLaps: 3, compostLimit: 2, two: 55f, three: 50f, noWilt: true,
+                "GS,BGL", "BSG,GSG*,SBG", "SG,LBL*", "SL,SSG"), new Color(0.95f, 0.66f, 0.18f), ""),
+            Badge(Level("Level09_OrchardBreeze", f, "Orchard Breeze",
+                "Freshness is back: four laps, then food wilts.",
+                loopSlots: 9, beltSpeed: 3.0f, openBowls: 2, bowlSize: 3, orders: "GLGBBLPPSL",
+                maxLaps: 4, compostLimit: 3, two: 100f, three: 75f, noWilt: true,
+                "BGG,BLP,SL", "GLLG,SLL*,SLP", "GBL,PBB", "LGP,PBP"), new Color(0.95f, 0.66f, 0.18f), ""),
+            Badge(Level("Level10_HoneyQueensTea", f, "Honey Queen's Tea",
+                "Boss level! Mushrooms and grapes, two bowls and a tight ribbon.",
+                loopSlots: 9, beltSpeed: 3.0f, openBowls: 2, bowlSize: 3, orders: "PMLMBSBBSLGP",
+                maxLaps: 3, compostLimit: 2, two: 85f, three: 70f, noWilt: true,
+                "MB,BBSL,LPPG", "BPM,SBG*,BG", "PBPM,LLM,BL", "MML,SSS,BSP"), new Color(0.95f, 0.66f, 0.18f), "Boss"),
+            Badge(Level("Level11_CarrotPatch", f, "Carrot Patch",
+                "New food: carrots! And every bowl now wants four.",
+                loopSlots: 10, beltSpeed: 3.0f, openBowls: 3, bowlSize: 4, orders: "PLBCSPP",
+                maxLaps: 2, compostLimit: 3, two: 50f, three: 40f, noWilt: true,
+                "BPP,PBB", "CPS,SBC", "LPS,LC*", "LPL,PCPP,PPPS"), new Color(0.52f, 0.42f, 0.80f), ""),
+            Badge(Level("Level12_MillstoneMuffins", f, "Millstone Muffins",
+                "Three bowls, five foods. Keep the ribbon tidy.",
+                loopSlots: 9, beltSpeed: 3.0f, openBowls: 3, bowlSize: 3, orders: "CSPPSCBBGG",
+                maxLaps: 3, compostLimit: 3, two: 70f, three: 55f, noWilt: true,
+                "SPC,GB,GPB", "GP,SPS", "SCG,CBG,CB", "CSP,CBS,GBP*"), new Color(0.52f, 0.42f, 0.80f), ""),
+            Badge(Level("Level13_MoonbeamMash", f, "Moonbeam Mash",
+                "Two bowls of four. Big crates can flood the loop!",
+                loopSlots: 10, beltSpeed: 3.0f, openBowls: 2, bowlSize: 4, orders: "BLLPBMMC",
+                maxLaps: 4, compostLimit: 2, two: 70f, three: 60f, noWilt: true,
+                "PLB,PM*,LLC", "LPBL,MM,MM*", "BLC,BMB,CM", "BL,LBM,CPB"), new Color(0.52f, 0.42f, 0.80f), ""),
+            Badge(Level("Level14_WindmillPicnic", f, "Windmill Picnic",
+                "The compost pot is smaller: three wilts and it's over.",
+                loopSlots: 10, beltSpeed: 3.0f, openBowls: 3, bowlSize: 3, orders: "BGPCGSPSBLSG",
+                maxLaps: 2, compostLimit: 2, two: 65f, three: 55f, noWilt: true,
+                "GPG,GGP,SGL", "BPGC,SS*,GCC*", "PB,BLSP,LBGB", "PB,SSG,SSS"), new Color(0.52f, 0.42f, 0.80f), ""),
+            Badge(Level("Level15_MillersMidnight", f, "Miller's Midnight",
+                "Boss level! Seven foods, two bowls of four.",
+                loopSlots: 10, beltSpeed: 3.0f, openBowls: 2, bowlSize: 4, orders: "SPLMPCBGP",
+                maxLaps: 4, compostLimit: 3, two: 110f, three: 90f, noWilt: true,
+                "LS,CMSL,GCSL*", "MP,MMPP,GGP", "SPGP,CPP,BPPB*", "PL,CBBP"), new Color(0.52f, 0.42f, 0.80f), "Boss"),
+            Badge(Level("Level16_FrostedCupcakes", f, "Frosted Cupcakes",
+                "New food: cupcakes! The cold makes the ribbon run faster.",
+                loopSlots: 8, beltSpeed: 3.5f, openBowls: 3, bowlSize: 3, orders: "BUSULPBULS",
+                maxLaps: 2, compostLimit: 2, two: 60f, three: 50f, noWilt: true,
+                "BBP,LSB,SSP", "ULUS,LLLU", "LUU,PU,BB", "SSU,BUU"), new Color(0.32f, 0.62f, 0.86f), ""),
+            Badge(Level("Level17_IcicleShelf", f, "Icicle Shelf",
+                "Fast ribbon, two bowls. Release only what the bowls need.",
+                loopSlots: 10, beltSpeed: 4.0f, openBowls: 2, bowlSize: 3, orders: "UCGCBPCGCCBU",
+                maxLaps: 3, compostLimit: 2, two: 65f, three: 55f, noWilt: true,
+                "PBBC,GCU", "CCCU,GGCP*,CBCC", "CG,UGB*,GU*", "UCCP,CUC*,BBC"), new Color(0.32f, 0.62f, 0.86f), ""),
+            Badge(Level("Level18_SnowdropPantry", f, "Snowdrop Pantry",
+                "Bowls of four and a quick belt. Plan ahead!",
+                loopSlots: 11, beltSpeed: 4.0f, openBowls: 3, bowlSize: 4, orders: "ULGMSGUMM",
+                maxLaps: 2, compostLimit: 3, two: 50f, three: 40f, noWilt: true,
+                "ML,GULM,UMM*", "GUS,UMG*,MM*", "UM,LGGG*,UMMS*", "UM,UGL,SSMG"), new Color(0.32f, 0.62f, 0.86f), ""),
+            Badge(Level("Level19_ColdStorage", f, "Cold Storage",
+                "A tiny compost pot and seven foods.",
+                loopSlots: 8, beltSpeed: 3.5f, openBowls: 2, bowlSize: 3, orders: "CBLBPGUPLBSB",
+                maxLaps: 3, compostLimit: 2, two: 90f, three: 70f, noWilt: true,
+                "BCL,BLP,SSB", "GGBP,ULGU*,BBB*", "BBPB,LUL*", "CPC,BPP,LSB"), new Color(0.32f, 0.62f, 0.86f), ""),
+            Badge(Level("Level20_FrostFairysFeast", f, "Frost Fairy's Feast",
+                "Boss level! All eight foods, and food wilts after only two laps.",
+                loopSlots: 11, beltSpeed: 4.0f, openBowls: 3, bowlSize: 3, orders: "CLUBLPGLSLCGM",
+                maxLaps: 2, compostLimit: 3, two: 55f, three: 45f, noWilt: true,
+                "LULU,CCL,LGG", "PGLS,CLG,LLMP", "BUL,CSP,MCGM", "CL,BGB,LSL*"), new Color(0.32f, 0.62f, 0.86f), "Boss"),
+            Badge(Level("Level21_PalaceKitchen", f, "Palace Kitchen",
+                "Welcome to the palace! Every rule is on, so keep calm.",
+                loopSlots: 9, beltSpeed: 4.5f, openBowls: 3, bowlSize: 3, orders: "GCGCLGPBBGSGP",
+                maxLaps: 2, compostLimit: 2, two: 45f, three: 40f, noWilt: true,
+                "PGP,PGL*,SPSS", "GCG,PLG*,BGB*", "GCGC,CGG,GCCB", "BGLG,GBB,GP"), new Color(0.86f, 0.36f, 0.58f), ""),
+            Badge(Level("Level22_RoyalPastries", f, "Royal Pastries",
+                "Two bowls, seven foods, small compost.",
+                loopSlots: 9, beltSpeed: 4.5f, openBowls: 2, bowlSize: 3, orders: "BGGCSUSSLMGM",
+                maxLaps: 3, compostLimit: 2, two: 70f, three: 60f, noWilt: true,
+                "SSM,SSG,GGM", "BGGC,GU*,MCC*", "SB,LMUS,MLML", "GB,SSG,UGS"), new Color(0.86f, 0.36f, 0.58f), ""),
+            Badge(Level("Level23_CrownJewelsJam", f, "Crown Jewels Jam",
+                "Bowls of four and two-lap freshness. Every tap counts.",
+                loopSlots: 12, beltSpeed: 4.5f, openBowls: 3, bowlSize: 4, orders: "PLPMSUBCG",
+                maxLaps: 2, compostLimit: 3, two: 40f, three: 35f, noWilt: true,
+                "LPPL,UUG,MGC", "BSG,CCBG,BB*", "PSCM,SPP*", "MPL,LPMU,USP*"), new Color(0.86f, 0.36f, 0.58f), ""),
+            Badge(Level("Level24_BallroomBanquet", f, "Ballroom Banquet",
+                "Ballroom rush! Every crate is a mix, so watch Next: closely.",
+                loopSlots: 9, beltSpeed: 4.0f, openBowls: 3, bowlSize: 3, orders: "SMBPLPMGLPUPC",
+                maxLaps: 3, compostLimit: 3, two: 65f, three: 60f, noWilt: true,
+                "SSBB,BGMP,PLU", "PU,SMP,CLP", "GLLL,PCPP,MUM*", "PM,LPG,CMPP*"), new Color(0.86f, 0.36f, 0.58f), ""),
+            Badge(Level("Level25_QueenMirabelsGala", f, "Queen Mirabel's Gala",
+                "The final feast! Serve every order for the Queen.",
+                loopSlots: 11, beltSpeed: 4.0f, openBowls: 3, bowlSize: 3, orders: "UCSMSBGUPCMLU",
+                maxLaps: 3, compostLimit: 3, two: 85f, three: 65f, noWilt: true,
+                "SUCC,UPSM*,MLC", "PC,UUS*,LGM", "UCS,MLS,GUUB*", "MMGU,SBB,PCU"), new Color(0.86f, 0.36f, 0.58f), "Boss"),
         };
 
         LevelDatabase db = LoadOrCreate<LevelDatabase>(DatabasePath, out _);
@@ -237,8 +348,13 @@ public static class PixieGreyboxBuilder
         // Keep the existing order (Aliya may have changed it) and add any level that is missing.
         // Time limits, a bit longer than each level's 2-star time (only set if still 0, so
         // Inspector tuning survives a rebuild).
-        float[] limits = { 75f, 105f, 135f, 165f, 260f };
+        float[] limits = { 75f, 105f, 135f, 165f, 260f,
+            70f, 115f, 75f, 135f, 115f, 60f, 85f, 85f, 75f, 130f, 65f, 75f, 55f, 100f, 60f, 50f, 75f, 45f, 70f, 90f };
         for (int i = 0; i < levels.Count && i < limits.Length; i++) TimeLimit(levels[i], limits[i]);
+
+        // Drop empty entries (a level asset that was deleted), so the list has no gaps.
+        for (int i = list.arraySize - 1; i >= 0; i--)
+            if (list.GetArrayElementAtIndex(i).objectReferenceValue == null) list.DeleteArrayElementAtIndex(i);
 
         var present = new HashSet<Object>();
         for (int i = 0; i < list.arraySize; i++) present.Add(list.GetArrayElementAtIndex(i).objectReferenceValue);
@@ -251,6 +367,97 @@ public static class PixieGreyboxBuilder
         so.ApplyModifiedPropertiesWithoutUndo();
         return db;
     }
+
+    // ---------- Worlds (final project) ----------
+
+    /// <summary>
+    /// The five world environments (one per five levels), listed in the LevelDatabase.
+    /// Props stand only in the free ground below the loop (and, in world 1, beside the
+    /// shelf), never on the loop, the crates or under the HUD.
+    /// </summary>
+    private static void BuildWorlds(LevelDatabase db)
+    {
+        var worlds = new List<WorldEnvironment>
+        {
+            World("World1_DewdropMeadow", "Dewdrop Meadow",
+                new Color(0.93f, 0.90f, 0.99f), CameraBackground, Color.white, LightIntensity, AmbientColor,
+                AmbientEffect.Petals, new Color(1f, 0.74f, 0.84f), 5f,
+                Prop("tree_single_A", -DecorTreeX, DecorTreeZ, DecorTreeSize, 20f),
+                Prop("tree_single_B", DecorTreeX, DecorTreeZ, DecorTreeSize, -35f),
+                Prop("pumpkin_orange", -DecorSmallX, DecorSmallZ, DecorPumpkinSize, 160f),
+                Prop("lantern_standing", DecorSmallX, DecorSmallZ, DecorLanternSize, 180f)),
+
+            World("World2_HoneybeeOrchard", "Honeybee Orchard",
+                new Color(0.93f, 0.94f, 0.80f), new Color(0.96f, 0.86f, 0.62f), new Color(1f, 0.95f, 0.84f), 1.25f,
+                new Color(0.78f, 0.74f, 0.62f), AmbientEffect.Pollen, new Color(1f, 0.85f, 0.30f), 8f,
+                Prop("trees_B_medium", -3.9f, -4.4f, 2.0f, 20f),
+                Prop("tree_pine_yellow_medium", 4.0f, -4.5f, 1.9f, -30f),
+                Prop("wheelbarrow", -1.6f, -5.4f, 1.1f, 30f),
+                Prop("crate_A_small", -0.5f, -5.9f, 0.55f, 10f),
+                Prop("barrel", 0.5f, -5.8f, 0.6f, 0f),
+                Prop("sack", 1.5f, -5.7f, 0.5f, 40f)),
+
+            World("World3_MoonlitMill", "Moonlit Mill",
+                new Color(0.66f, 0.66f, 0.86f), new Color(0.20f, 0.20f, 0.40f), new Color(0.72f, 0.78f, 1f), 0.95f,
+                new Color(0.48f, 0.48f, 0.68f), AmbientEffect.Fireflies, new Color(1f, 0.95f, 0.50f), 10f,
+                Prop("building_windmill_blue", -3.7f, -4.5f, 2.6f, 25f),
+                Prop("trees_B_medium", 4.0f, -4.4f, 1.8f, 0f),
+                Prop("lantern_standing", -1.5f, -5.3f, 1.0f, 180f),
+                Prop("candle_triple", 0.6f, -5.7f, 0.5f, 0f),
+                Prop("lantern_standing", 2.2f, -5.6f, 1.0f, 180f)),
+
+            World("World4_FrostyCellar", "Frosty Cellar",
+                new Color(0.86f, 0.93f, 0.98f), new Color(0.72f, 0.84f, 0.95f), new Color(0.88f, 0.95f, 1f), 1.15f,
+                new Color(0.70f, 0.78f, 0.88f), AmbientEffect.Snow, Color.white, 14f,
+                Prop("mountain_B", -3.8f, -4.6f, 2.4f, 0f),
+                Prop("rock_single_C", 4.0f, -4.3f, 1.0f, 30f),
+                Prop("jar_B_large", -1.5f, -5.3f, 0.8f, 0f),
+                Prop("jar_C_large", -0.6f, -5.8f, 0.7f, 20f),
+                Prop("crate_cheese", 1.0f, -5.6f, 1.0f, -15f),
+                Prop("barrel", 3.8f, -5.7f, 0.7f, 0f)),
+
+            World("World5_QueensPalace", "Queen's Palace",
+                new Color(0.98f, 0.88f, 0.90f), new Color(0.95f, 0.72f, 0.80f), new Color(1f, 0.92f, 0.80f), 1.3f,
+                new Color(0.80f, 0.70f, 0.74f), AmbientEffect.Sparkles, new Color(1f, 0.85f, 0.35f), 12f,
+                Prop("building_castle_red", -3.7f, -4.7f, 2.8f, 20f),
+                Prop("building_tower_A_red", 4.0f, -4.5f, 2.2f, -20f),
+                Prop("flag_red", -1.6f, -5.0f, 1.1f, 0f),
+                Prop("table_round_A_decorated", 0.4f, -5.7f, 1.1f, 15f),
+                Prop("flag_red", 2.4f, -5.4f, 1.1f, 0f)),
+        };
+
+        // Fill the database's world list only where it is empty (keeps hand-made changes).
+        var so = new SerializedObject(db);
+        SerializedProperty list = Prop(so, "worlds");
+        for (int i = 0; i < worlds.Count; i++)
+        {
+            // Growing a serialized list COPIES the last entry into the new slot (it is not
+            // empty), so a new slot, or one holding another of these worlds, is set too.
+            bool added = i >= list.arraySize;
+            if (added) list.arraySize = i + 1;
+            SerializedProperty item = list.GetArrayElementAtIndex(i);
+            Object current = item.objectReferenceValue;
+            bool wrongWorld = current != null && current != worlds[i] && worlds.Contains(current as WorldEnvironment);
+            if (added || current == null || wrongWorld) item.objectReferenceValue = worlds[i];
+        }
+        so.ApplyModifiedPropertiesWithoutUndo();
+        EditorUtility.SetDirty(db);
+    }
+
+    /// <summary>Creates one world asset (only if it doesn't exist yet, so tuning survives).</summary>
+    private static WorldEnvironment World(string file, string title, Color ground, Color sky, Color light, float intensity,
+        Color ambient, AmbientEffect effect, Color effectColor, float rate, params PropSpot[] props)
+    {
+        WorldEnvironment world = LoadOrCreate<WorldEnvironment>($"{WorldsDir}/{file}.asset", out bool created);
+        if (!created && world.Props.Count > 0) return world;
+        world.Configure(title, ground, sky, light, intensity, ambient, effect, effectColor, rate,
+            props.Where(p => p.model != null).ToList()); // a missing model is just left out
+        EditorUtility.SetDirty(world);
+        return world;
+    }
+
+    private static PropSpot Prop(string modelName, float x, float z, float size, float turnY) =>
+        new PropSpot(FindModel(modelName), new Vector3(x, 0f, z), size, turnY);
 
     private static void TimeLimit(PuzzleLevel level, float seconds)
     {
@@ -284,7 +491,9 @@ public static class PixieGreyboxBuilder
         int maxLaps, int compostLimit, float two, float three, bool noWilt, params string[] lanes)
     {
         PuzzleLevel level = LoadOrCreate<PuzzleLevel>($"{LevelsDir}/{file}.asset", out bool created);
-        if (!created) return level; // keep Inspector tuning
+        // Keep Inspector tuning, but fill an asset that is still empty (no lanes), e.g. one that
+        // was half-made when its file was deleted outside Unity.
+        if (!created && level.Lanes.Count > 0) return level;
 
         var laneData = new List<LaneData>();
         foreach (string lane in lanes)
@@ -400,12 +609,12 @@ public static class PixieGreyboxBuilder
 
         // Camera + light
         Camera cam = BuildCamera();
-        BuildLight();
+        Light sun = BuildLight();
         RenderSettings.ambientMode = AmbientMode.Flat;
         RenderSettings.ambientLight = AmbientColor;
 
         // Ground
-        Primitive(PrimitiveType.Plane, "Ground", null, GroundPosition, GroundScale, mats.ground);
+        GameObject ground = Primitive(PrimitiveType.Plane, "Ground", null, GroundPosition, GroundScale, mats.ground);
 
         // Ribbon Loop: path + conveyor + belt line + gate marker
         var loopGo = new GameObject("Ribbon Loop");
@@ -458,9 +667,16 @@ public static class PixieGreyboxBuilder
 
         BuildFeedback(systems.transform, cam, canvas, mats.particle);
 
-        // Art-only extras: each one is skipped if its files are missing.
+        // Each world dresses the board differently (colours, props, particles) at Play time.
+        WorldScenery scenery = systems.AddComponent<WorldScenery>();
+        Wire(scenery, "ground", ground.GetComponent<Renderer>());
+        Wire(scenery, "cam", cam);
+        Wire(scenery, "sun", sun);
+        Wire(scenery, "particleMaterial", mats.particle);
+        Wire(manager, "scenery", scenery);
+
+        // Art-only extra: skipped if its files are missing. (The decoration is per world now.)
         BuildQueen();
-        BuildDecoration();
 
         Selection.activeGameObject = systems;
     }
@@ -480,7 +696,7 @@ public static class PixieGreyboxBuilder
         return cam;
     }
 
-    private static void BuildLight()
+    private static Light BuildLight()
     {
         var go = new GameObject("Directional Light");
         Light light = go.AddComponent<Light>();
@@ -488,6 +704,7 @@ public static class PixieGreyboxBuilder
         light.intensity = LightIntensity;
         light.shadows = LightShadows.Soft;
         go.transform.rotation = Quaternion.Euler(LightRotation);
+        return light;
     }
 
     /// <summary>
@@ -764,26 +981,6 @@ public static class PixieGreyboxBuilder
     }
 
     /// <summary>Trees and pumpkins/lanterns in the empty corners, away from the loop, crates and HUD.</summary>
-    private static void BuildDecoration()
-    {
-        var root = new GameObject("Decoration");
-        Decorate(root.transform, "tree_single_A", new Vector3(-DecorTreeX, 0f, DecorTreeZ), DecorTreeSize, 20f);
-        Decorate(root.transform, "tree_single_B", new Vector3(DecorTreeX, 0f, DecorTreeZ), DecorTreeSize, -35f);
-        Decorate(root.transform, "pumpkin_orange", new Vector3(-DecorSmallX, 0f, DecorSmallZ), DecorPumpkinSize, 160f);
-        Decorate(root.transform, "lantern_standing", new Vector3(DecorSmallX, 0f, DecorSmallZ), DecorLanternSize, 180f);
-        if (root.transform.childCount == 0) Object.DestroyImmediate(root);
-    }
-
-    private static void Decorate(Transform parent, string modelName, Vector3 position, float size, float turnY)
-    {
-        GameObject model = FindModel(modelName);
-        if (model == null) return;
-        var spot = new GameObject(modelName);
-        spot.transform.SetParent(parent, false);
-        spot.transform.position = position;
-        ModelFit.Spawn(model, spot.transform, size, true, new Vector3(0f, turnY, 0f), false);
-    }
-
     /// <summary>A particle system that only emits when GameFeedback calls Emit().</summary>
     private static ParticleSystem Particles(string name, Transform parent, Material mat,
         float lifetime, float speed, float size)

@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.Audio;
 
@@ -17,7 +18,21 @@ public class AudioManager : MonoBehaviour
     private AudioMixer mixer;
     private AudioSource music;
     private AudioSource ui;
-    private AudioClip click, coin, buy, error;
+    private AudioSource pitched; // its pitch changes (rising coins / stars), so it is separate
+    private AudioClip click, sliderTick, coin, buy, error, star, unlock, timerTick, winJingle, loseJingle;
+    private Coroutine coinRun;
+    private float lastSliderTick = -1f;
+
+    [Tooltip("Smallest gap between slider ticks while dragging (seconds).")]
+    [SerializeField, Min(0f)] private float sliderTickGap = 0.09f;
+
+    [Header("Coin count-up")]
+    [Tooltip("Seconds between coin sounds while the coin number counts up.")]
+    [SerializeField, Min(0.02f)] private float coinInterval = 0.07f;
+    [Tooltip("Pitch rise over a count-up (1 = none), so it sounds like coins piling up.")]
+    [SerializeField, Min(1f)] private float coinPitchRise = 1.5f;
+    [Tooltip("Pitch step per earned star (semitones).")]
+    [SerializeField, Min(0f)] private float starSemitones = 4f;
 
     public AudioMixerGroup MusicGroup { get; private set; }
     public AudioMixerGroup SfxGroup { get; private set; }
@@ -44,10 +59,25 @@ public class AudioManager : MonoBehaviour
         ui = gameObject.AddComponent<AudioSource>();
         ui.playOnAwake = false;
         ui.outputAudioMixerGroup = SfxGroup;
-        click = new GeneratedTone(900f, 700f, 0.06f, 30f, 0.35f).Build("Click");
-        coin = new GeneratedTone(1200f, 1800f, 0.15f, 14f, 0.4f).Build("Coin");
-        buy = new GeneratedTone(700f, 1400f, 0.3f, 7f, 0.45f).Build("Buy");
-        error = new GeneratedTone(260f, 180f, 0.18f, 10f, 0.45f).Build("Error");
+        pitched = gameObject.AddComponent<AudioSource>();
+        pitched.playOnAwake = false;
+        pitched.outputAudioMixerGroup = SfxGroup;
+
+        // A clip from the SoundBank when there is one, else a tone made in code.
+        SoundBank bank = config != null ? config.Sounds : null;
+        click = Pick(bank?.Click, new GeneratedTone(900f, 700f, 0.06f, 30f, 0.35f), "Click");
+        sliderTick = Pick(bank?.SliderTick, new GeneratedTone(1000f, 1000f, 0.04f, 40f, 0.3f), "Slider");
+        coin = Pick(bank?.Coin, new GeneratedTone(1200f, 1800f, 0.15f, 14f, 0.4f), "Coin");
+        buy = Pick(bank?.Buy, new GeneratedTone(700f, 1400f, 0.3f, 7f, 0.45f), "Buy");
+        error = Pick(bank?.Error, new GeneratedTone(260f, 180f, 0.18f, 10f, 0.45f), "Error");
+        star = Pick(bank?.Star, new GeneratedTone(880f, 1760f, 0.25f, 8f, 0.4f), "Star");
+        unlock = Pick(bank?.Unlock, new GeneratedTone(600f, 1200f, 0.4f, 5f, 0.4f), "Unlock");
+        timerTick = Pick(bank?.TimerTick, new GeneratedTone(1500f, 1500f, 0.05f, 30f, 0.35f), "Tick");
+        if (bank != null)
+        {
+            winJingle = GeneratedJingle.Build("Win Jingle", bank.WinNotes, bank.NoteTime, bank.JingleVolume);
+            loseJingle = GeneratedJingle.Build("Lose Jingle", bank.LoseNotes, bank.NoteTime * 1.6f, bank.JingleVolume);
+        }
 
         ButtonFeel.AnyClicked += PlayClick; // one click sound for every button in the game
         ApplyVolumes();
@@ -79,8 +109,52 @@ public class AudioManager : MonoBehaviour
         }
     }
 
+    private static AudioClip Pick(AudioClip clip, GeneratedTone fallback, string name) =>
+        clip != null ? clip : fallback.Build(name);
+
     private void PlayClick() => ui.PlayOneShot(click);
+    /// <summary>A soft tick while a volume slider moves (at most every sliderTickGap seconds).</summary>
+    public void PlaySliderTick()
+    {
+        if (Time.unscaledTime - lastSliderTick < sliderTickGap) return; // dragging fires every frame
+        lastSliderTick = Time.unscaledTime;
+        ui.PlayOneShot(sliderTick);
+    }
     public void PlayCoin() => ui.PlayOneShot(coin);
     public void PlayBuy() => ui.PlayOneShot(buy);
     public void PlayError() => ui.PlayOneShot(error);
+    public void PlayUnlock() => ui.PlayOneShot(unlock);
+    public void PlayTimerTick() => ui.PlayOneShot(timerTick);
+    public void PlayWinJingle() { if (winJingle != null) ui.PlayOneShot(winJingle); }
+    public void PlayLoseJingle() { if (loseJingle != null) ui.PlayOneShot(loseJingle); }
+
+    /// <summary>Star number 'index' (0, 1, 2) popping in: each one a few semitones higher.</summary>
+    public void PlayStar(int index)
+    {
+        pitched.pitch = Mathf.Pow(2f, index * starSemitones / 12f); // 12 semitones = double pitch
+        pitched.PlayOneShot(star);
+    }
+
+    /// <summary>
+    /// Coins piling up for 'duration' seconds (while a coin number counts up): quick coin
+    /// sounds whose pitch slowly rises. Runs here, on the object that survives scene loads.
+    /// </summary>
+    public void PlayCoinRun(float duration)
+    {
+        if (coinRun != null) StopCoroutine(coinRun);
+        coinRun = StartCoroutine(CoinRun(duration));
+    }
+
+    private IEnumerator CoinRun(float duration)
+    {
+        for (float t = 0f; t < duration; t += coinInterval)
+        {
+            pitched.pitch = Mathf.Lerp(1f, coinPitchRise, t / duration);
+            pitched.PlayOneShot(coin, 0.6f);
+            yield return new WaitForSecondsRealtime(coinInterval); // works while the game is paused
+        }
+        pitched.pitch = coinPitchRise;
+        pitched.PlayOneShot(coin); // a last, fuller coin
+        coinRun = null;
+    }
 }

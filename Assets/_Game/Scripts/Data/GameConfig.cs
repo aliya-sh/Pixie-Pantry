@@ -18,6 +18,8 @@ public class GameConfig : ScriptableObject
     [SerializeField] private UITheme theme;
     [Tooltip("Mixer with exposed MusicVolume and SFXVolume (Settings sliders).")]
     [SerializeField] private UnityEngine.Audio.AudioMixer mixer;
+    [Tooltip("Button, coin, star, win and lose sounds.")]
+    [SerializeField] private SoundBank sounds;
 
     [Header("Scenes (must be in Build Settings)")]
     [SerializeField] private string menuScene = "Menu";
@@ -28,6 +30,7 @@ public class GameConfig : ScriptableObject
     public RewardSettings Rewards => rewards;
     public UITheme Theme => theme;
     public UnityEngine.Audio.AudioMixer Mixer => mixer;
+    public SoundBank Sounds => sounds;
     public string MenuScene => menuScene;
     public string GameScene => gameScene;
 }

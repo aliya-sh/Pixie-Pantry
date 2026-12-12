@@ -20,5 +20,7 @@ MonoBehaviour:
     loseCoins: 10
     adMultiplier: 2
   theme: {fileID: 11400000, guid: 531997b7c8fab1c42b055aa8d2f73588, type: 2}
+  mixer: {fileID: 0}
+  sounds: {fileID: 11400000, guid: d8ef13b35e75b5a4cad9708099368e65, type: 2}
   menuScene: Menu
   gameScene: Pantry

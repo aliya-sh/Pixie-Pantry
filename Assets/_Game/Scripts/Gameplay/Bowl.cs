@@ -26,6 +26,10 @@ public class Bowl : MonoBehaviour
     [SerializeField, Min(0f)] private float ringRadius = 0.3f;
     [SerializeField] private float landPop = 0.12f;
     [SerializeField, Min(0.01f)] private float popTime = 0.2f;
+    [Tooltip("Size of each 'look at me' pulse at the start of a level with fewer bowls.")]
+    [SerializeField] private float pulseAmount = 0.3f;
+    [SerializeField, Min(0.01f)] private float pulseTime = 0.35f;
+    [SerializeField, Min(0f)] private float pulseGap = 0.15f;
 
     [Header("Timing")]
     [Tooltip("Pause after the last piece lands, so the player sees a full bowl.")]
@@ -108,6 +112,26 @@ public class Bowl : MonoBehaviour
 
         if (popRoutine != null) StopCoroutine(popRoutine);
         popRoutine = StartCoroutine(Juice.Pop(body, bodyBaseScale, landPop, popTime));
+    }
+
+    /// <summary>
+    /// Pulses the bowl a few times to draw the eye (playtest: a player missed that only
+    /// two bowls were open). Uses the same coroutine slot as the landing pop, so the two
+    /// never fight over the bowl's scale.
+    /// </summary>
+    public void Pulse(int times)
+    {
+        if (popRoutine != null) StopCoroutine(popRoutine);
+        popRoutine = StartCoroutine(PulseRoutine(times));
+    }
+
+    private IEnumerator PulseRoutine(int times)
+    {
+        for (int i = 0; i < times; i++)
+        {
+            yield return Juice.Pop(body, bodyBaseScale, pulseAmount, pulseTime);
+            yield return new WaitForSeconds(pulseGap);
+        }
     }
 
     private IEnumerator ServeWhenLanded()

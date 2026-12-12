@@ -187,6 +187,13 @@ public class GameManager : MonoBehaviour
         return earned;
     }
 
+    /// <summary>Testing only (Pixie Pantry > Debug menu): opens every level so late ones can be checked.</summary>
+    public void UnlockAllLevels()
+    {
+        Save.highestUnlocked = Mathf.Max(0, LevelCount - 1);
+        SaveSystem.Save();
+    }
+
     /// <summary>A lost run still pays a little, so trying is never wasted.</summary>
     public int RecordLoss()
     {
@@ -250,6 +257,21 @@ public class GameManager : MonoBehaviour
             LoadScene(Config.MenuScene, GameState.Menu);
         else
             RestartLevel(); // menu scene missing: keep playing instead of failing
+    }
+
+    /// <summary>
+    /// Closes the game (Quit buttons). Progress is saved first. Application.Quit does
+    /// nothing in the Editor, so there it stops Play mode instead.
+    /// </summary>
+    public void QuitGame()
+    {
+        SaveSystem.Save();
+        Time.timeScale = 1f;
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
     }
 
     // ---------- settings ----------

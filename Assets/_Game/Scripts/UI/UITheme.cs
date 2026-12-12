@@ -87,6 +87,28 @@ public class UITheme : ScriptableObject
     public float PressTime => pressTime;
     public float PressScale => pressScale;
 
+    [Header("UI sheet (filled by Pixie Pantry > Slice UI Sheet)")]
+    [Tooltip("The sprites cut from Art/UI/pixie_ui_sheet.png. Empty = the code-drawn look is used.")]
+    [SerializeField] private Sprite[] sheetSprites;
+    private System.Collections.Generic.Dictionary<string, Sprite> sheetLookup;
+
+    /// <summary>
+    /// A sprite from the UI sheet by its slice name (e.g. "btn_play"), or null if the sheet
+    /// hasn't been sliced. Screens fall back to their code-drawn look when this is null.
+    /// </summary>
+    public Sprite Sheet(string spriteName)
+    {
+        if (sheetLookup == null)
+        {
+            // Built once, then every lookup is a dictionary read.
+            sheetLookup = new System.Collections.Generic.Dictionary<string, Sprite>();
+            if (sheetSprites != null)
+                foreach (Sprite s in sheetSprites)
+                    if (s != null) sheetLookup[s.name] = s;
+        }
+        return sheetLookup.TryGetValue(spriteName, out Sprite sprite) ? sprite : null;
+    }
+
     private static UITheme fallback;
 
     /// <summary>

@@ -23,6 +23,8 @@ public class GameplayManager : MonoBehaviour
     [SerializeField] private Transform lanesRoot;
     [SerializeField] private InputController input;
     [SerializeField] private HUD hud;
+    [Tooltip("Dresses the board for the level's world (colours, props, particles).")]
+    [SerializeField] private WorldScenery scenery;
 
     [Header("Greybox materials")]
     [SerializeField] private Material crateMaterial;
@@ -64,6 +66,8 @@ public class GameplayManager : MonoBehaviour
     [Header("HUD")]
     [Tooltip("How many upcoming orders the HUD lists.")]
     [SerializeField, Min(0)] private int ordersPreview = 2;
+    [Tooltip("How many times the open bowls pulse when a level has fewer bowls than usual.")]
+    [SerializeField, Min(0)] private int bowlPulses = 3;
     [Tooltip("Seconds between winning and the result screen (time to see the queen cheer).")]
     [SerializeField, Min(0f)] private float winScreenDelay = 1.6f;
     [Tooltip("Seconds between losing and the result screen (time to see the shake).")]
@@ -121,6 +125,7 @@ public class GameplayManager : MonoBehaviour
             Debug.LogWarning($"Level '{level.LevelName}' may not be winnable:\n{msg}", level);
 
         hud.Init(levelIndex, level, game.NextUnlockedLevel() >= 0);
+        if (scenery != null) scenery.Apply(game.Config.Levels.WorldFor(levelIndex));
 
         orders = new OrderQueue(level.Orders, level.BowlSize);
         BuildBowls();
@@ -130,6 +135,19 @@ public class GameplayManager : MonoBehaviour
 
         RefreshOrders();
         game.SetState(GameState.Playing);
+        WarnAboutFewerBowls();
+    }
+
+    /// <summary>
+    /// Playtest fix: a tester did not notice that Level 2 has only two bowls and filled the
+    /// loop with food no bowl wanted. Fewer bowls than usual now gets a banner and the open
+    /// bowls pulse, so the player looks at them before tapping.
+    /// </summary>
+    private void WarnAboutFewerBowls()
+    {
+        if (activeBowls.Count >= bowls.Length) return; // all bowls open: nothing to point out
+        hud.ShowCallout(activeBowls.Count == 1 ? "Only one bowl open!" : $"Only {HUD.NumberWord(activeBowls.Count)} bowls open!");
+        foreach (Bowl bowl in activeBowls) bowl.Pulse(bowlPulses);
     }
 
     /// <summary>Turns on the first openBowls bowls and spaces them evenly around x = 0.</summary>
@@ -264,6 +282,14 @@ public class GameplayManager : MonoBehaviour
 
     // ---------- End of level ----------
 
+    /// <summary>Testing only (Pixie Pantry > Debug menu): ends the level at once, to check the result screens.</summary>
+    public void DebugFinish(bool won)
+    {
+        if (gameOver) return;
+        if (won) Win();
+        else Lose(LoseReason.ConveyorFull, "The conveyor is full");
+    }
+
     private void Win()
     {
         EndLevel();
@@ -274,9 +300,11 @@ public class GameplayManager : MonoBehaviour
         float finalTime = timer;
         int wilted = wiltedCount;
         // Pays coins, saves best stars and unlocks the next level straight away.
+        bool nextWasLocked = levelIndex + 1 < game.LevelCount && !game.IsUnlocked(levelIndex + 1);
         int coins = game.RecordWin(levelIndex, stars, finalTime, bowlsServed);
         bool canGoNext = game.NextUnlockedLevel() >= 0;
-        StartCoroutine(AfterDelay(winScreenDelay, () => hud.ShowWin(stars, finalTime, wilted, coins, canGoNext)));
+        bool newUnlock = nextWasLocked && game.IsUnlocked(levelIndex + 1); // for the "unlocked" sound
+        StartCoroutine(AfterDelay(winScreenDelay, () => hud.ShowWin(stars, finalTime, wilted, coins, canGoNext, newUnlock)));
     }
 
     private void Lose(LoseReason reason, string message)

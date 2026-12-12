@@ -57,6 +57,10 @@ public static class PixieUIBuilder
             }
         }
         AssetDatabase.SaveAssets();
+
+        // Cut the painted UI sheet into sprites and give them to the theme (if the sheet is there).
+        Sprite[] sheet = PixieUISheetImporter.SliceSheet();
+        if (sheet != null) PixieUISheetImporter.StoreInTheme(sheet);
         return theme;
     }
 

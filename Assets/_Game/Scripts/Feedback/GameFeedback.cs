@@ -182,11 +182,16 @@ public class GameFeedback : MonoBehaviour
         Pop("Wilted!", item.transform.position, wiltedTextColor);
     }
 
-    private void OnLevelWon(int stars, float time) => sfx.PlayOneShot(winClip);
+    private void OnLevelWon(int stars, float time)
+    {
+        sfx.PlayOneShot(winClip);
+        GameManager.Instance.Audio.PlayWinJingle(); // a little fanfare on top
+    }
 
     private void OnLevelLost(LoseReason reason)
     {
         sfx.PlayOneShot(loseClip);
+        GameManager.Instance.Audio.PlayLoseJingle(); // a sad little tune on top
         Shake(loseShake, loseShakeTime);
     }
 

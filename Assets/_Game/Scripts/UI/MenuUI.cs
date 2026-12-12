@@ -28,6 +28,17 @@ public class MenuUI : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float listVeil = 0.35f;
     [SerializeField, Min(0f)] private float splashTime = 1.8f;
     [SerializeField, Min(0f)] private float margin = 32f;
+    [Tooltip("Main menu Quit button: centre height above the bottom, and size.")]
+    [SerializeField] private float quitButtonY = 150f;
+    [SerializeField] private Vector2 quitButtonSize = new Vector2(300f, 96f);
+    [Tooltip("Height of the shop's category tabs.")]
+    [SerializeField, Min(1f)] private float tabHeight = 96f;
+
+    [Header("Level select")]
+    [Tooltip("Levels are shown in worlds of this many, each under its own heading.")]
+    [SerializeField, Min(1)] private int levelsPerWorld = 5;
+    [SerializeField] private string[] worldNames =
+        { "Dewdrop Meadow", "Honeybee Orchard", "Moonlit Mill", "Frosty Cellar", "Queen's Palace" };
 
     private UITheme theme;
     private GameManager game;
@@ -37,11 +48,16 @@ public class MenuUI : MonoBehaviour
     // live parts that change after building
     private readonly List<TextMeshProUGUI> coinLabels = new List<TextMeshProUGUI>();
     private TextMeshProUGUI starsLabel;
-    private RectTransform levelList, shopList;
+    private RectTransform levelList, shopList, shopTabs;
+    private string shopCategory = AllCategory;
+    private const string AllCategory = "All";
+    private static readonly string[] ShopCategories = { AllCategory, "Kitchen", "Magic", "Coins" };
     private Slider musicSlider, sfxSlider;
     private UIPanel confirmReset;
 
     private float FullWidth => 1080f - 2f * margin;
+    // Worlds are defined in the LevelDatabase; the Inspector value is only a fallback.
+    private int LevelsPerWorld => game.Config.Levels != null ? game.Config.Levels.LevelsPerWorld : levelsPerWorld;
 
     private void Awake()
     {
@@ -166,7 +182,9 @@ public class MenuUI : MonoBehaviour
     /// <summary>Back button + screen title + coins pill across the top.</summary>
     private void Header(RectTransform screen, string title)
     {
-        Button back = UIFactory.Button("Back", screen, "", ButtonStyle.Light, UISprites.Home, 40f);
+        Sprite home = theme.Sheet("icon_home");
+        Button back = home != null ? UIFactory.SpriteButton("Back", screen, home)
+            : UIFactory.Button("Back", screen, "", ButtonStyle.Light, UISprites.Home, 40f);
         UIFactory.Place((RectTransform)back.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(margin, -margin), new Vector2(104f, 104f));
         back.onClick.AddListener(() => Show(MenuScreen.Main));
 
@@ -242,6 +260,16 @@ public class MenuUI : MonoBehaviour
     /// </summary>
     private void GameTitle(RectTransform parent, float y)
     {
+        // The painted logo from the UI sheet, if it has been sliced.
+        Sprite logo = theme.Sheet("logo");
+        if (logo != null)
+        {
+            Image img = UIFactory.Image("Logo", parent, logo, Color.white, false);
+            UIFactory.Place(img.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, y - 30f), new Vector2(820f, 555f));
+            StartCoroutine(Breathe(img.transform));
+            return;
+        }
+
         TextMeshProUGUI title = UIFactory.Text("Game Title", parent, "Pixie\nPantry", theme.TitleSize * 2.1f, theme.Primary, TextAlignmentOptions.Center, true);
         UIFactory.Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, y), new Vector2(1000f, 330f));
         title.lineSpacing = -18f;
@@ -277,7 +305,8 @@ public class MenuUI : MonoBehaviour
         foreach (Image img in starPill.GetComponentsInChildren<Image>())
             if (img.type == Image.Type.Sliced) img.gameObject.AddComponent<PillShape>();
         UIFactory.Place(starPill, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(margin, -margin - 8f), new Vector2(220f, 88f));
-        Image star = UIFactory.Icon("Star", starFace, UISprites.Star, theme.Gold, 48f);
+        Sprite paintedStar = theme.Sheet("icon_star");
+        Image star = UIFactory.Icon("Star", starFace, paintedStar != null ? paintedStar : UISprites.Star, paintedStar != null ? Color.white : theme.Gold, 52f);
         UIFactory.Place(star.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(22f, 0f), star.rectTransform.sizeDelta);
         starsLabel = UIFactory.Text("Stars", starFace, "", theme.BodySize, theme.Ink, TextAlignmentOptions.MidlineLeft, true);
         UIFactory.Stretch(starsLabel.rectTransform);
@@ -289,21 +318,36 @@ public class MenuUI : MonoBehaviour
         // The buttons sit on a frosted cream card in the lower half, over the grass.
         (RectTransform card, RectTransform face) = UIFactory.Card("Menu Card", root,
             new Color(theme.Panel.r, theme.Panel.g, theme.Panel.b, 0.82f), new Color(theme.PanelShade.r, theme.PanelShade.g, theme.PanelShade.b, 0.82f));
-        UIFactory.Place(card, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 190f), new Vector2(760f, 590f));
-        MainButton(face, "Play", ButtonStyle.Primary, UISprites.Play, -60f, 160f, () => Show(MenuScreen.LevelSelect));
-        MainButton(face, "Shop", ButtonStyle.Gold, UISprites.Bag, -250f, 130f, () => Show(MenuScreen.Shop));
-        MainButton(face, "Settings", ButtonStyle.Light, UISprites.Gear, -410f, 130f, () => Show(MenuScreen.Settings));
+        UIFactory.Place(card, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 260f), new Vector2(760f, 590f));
+        // Painted buttons have their own frames, so they stand on the picture without the card;
+        // the card stays only as the backing for the plain code-drawn buttons.
+        if (theme.Sheet("btn_play") != null)
+            foreach (Image img in card.GetComponentsInChildren<Image>()) img.enabled = false;
+        MainButton(face, "Play", "btn_play", ButtonStyle.Primary, UISprites.Play, -60f, 160f, () => Show(MenuScreen.LevelSelect));
+        MainButton(face, "Shop", "btn_shop", ButtonStyle.Gold, UISprites.Bag, -250f, 130f, () => Show(MenuScreen.Shop));
+        MainButton(face, "Settings", "btn_settings", ButtonStyle.Light, UISprites.Gear, -410f, 130f, () => Show(MenuScreen.Settings));
+
+        // Quit: smaller than the three main buttons, so it isn't pressed by mistake.
+        Button quit = UIFactory.Button("Quit", root, "Quit", ButtonStyle.Light, UISprites.Close, theme.BodySize);
+        UIFactory.Place((RectTransform)quit.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, quitButtonY), quitButtonSize);
+        quit.onClick.AddListener(game.QuitGame);
 
         TextMeshProUGUI credit = UIFactory.Text("Credit", root, "Made by Aliya Shahid", theme.SmallSize, theme.Ink, TextAlignmentOptions.Center, true);
-        UIFactory.Place(credit.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 80f), new Vector2(800f, 50f));
+        UIFactory.Place(credit.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 50f), new Vector2(800f, 50f));
         UIFactory.Outline(credit, Color.white, 0.2f);
         return panel;
     }
 
-    private void MainButton(RectTransform parent, string label, ButtonStyle style, Sprite icon, float top, float height, UnityEngine.Events.UnityAction onClick)
+    private void MainButton(RectTransform parent, string label, string sheetName, ButtonStyle style, Sprite icon, float top, float height, UnityEngine.Events.UnityAction onClick)
     {
-        Button b = UIFactory.Button(label, parent, label, style, icon, height > 140f ? theme.TitleSize * 0.85f : theme.HeadingSize);
-        UIFactory.Place((RectTransform)b.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, top), new Vector2(600f, height));
+        // The painted button from the UI sheet when there is one, else a code-drawn kit button.
+        Sprite painted = theme.Sheet(sheetName);
+        Button b = painted != null
+            ? UIFactory.SpriteButton(label, parent, painted)
+            : UIFactory.Button(label, parent, label, style, icon, height > 140f ? theme.TitleSize * 0.85f : theme.HeadingSize);
+        // A painted button keeps its own shape: all three get the same width, their own height.
+        Vector2 size = painted != null ? new Vector2(560f, 560f * painted.rect.height / painted.rect.width) : new Vector2(600f, height);
+        UIFactory.Place((RectTransform)b.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, top), size);
         b.onClick.AddListener(onClick);
     }
 
@@ -320,13 +364,13 @@ public class MenuUI : MonoBehaviour
     }
 
     /// <summary>A vertical scrolling list under the header (cards are added to the returned content).</summary>
-    private RectTransform ScrollList(RectTransform screen, string name)
+    private RectTransform ScrollList(RectTransform screen, string name, float topInset = 170f)
     {
         RectTransform viewport = UIFactory.Rect(name, screen);
         viewport.anchorMin = Vector2.zero;
         viewport.anchorMax = Vector2.one;
         viewport.offsetMin = new Vector2(margin, margin);
-        viewport.offsetMax = new Vector2(-margin, -170f);
+        viewport.offsetMax = new Vector2(-margin, -topInset);
         viewport.gameObject.AddComponent<RectMask2D>(); // hides cards scrolled outside the list
         Image hit = viewport.gameObject.AddComponent<Image>();
         hit.color = Color.clear; // lets a drag anywhere in the list scroll it
@@ -364,10 +408,58 @@ public class MenuUI : MonoBehaviour
     private void FillLevels()
     {
         ClearList(levelList);
-        for (int i = 0; i < game.LevelCount; i++) LevelCard(i);
+        RectTransform newest = null;
+        for (int i = 0; i < game.LevelCount; i++)
+        {
+            if (i % LevelsPerWorld == 0) WorldHeader(i / LevelsPerWorld, i);
+            RectTransform card = LevelCard(i);
+            if (game.IsUnlocked(i)) newest = card; // the last unlocked level = where the player is
+        }
+        if (newest != null) StartCoroutine(ScrollTo(newest));
     }
 
-    private void LevelCard(int index)
+    /// <summary>"World 2 · Honeybee Orchard" with that world's stars, above its five levels.</summary>
+    private void WorldHeader(int world, int firstLevel)
+    {
+        // The name comes from the world's environment asset; the list here is only a fallback.
+        string title = game.Config.Levels.WorldName(world);
+        if (string.IsNullOrEmpty(title) && world < worldNames.Length) title = worldNames[world];
+        int stars = 0, last = Mathf.Min(firstLevel + LevelsPerWorld, game.LevelCount);
+        for (int i = firstLevel; i < last; i++) stars += game.BestStars(i);
+
+        RectTransform row = UIFactory.Rect($"World {world + 1}", levelList);
+        row.gameObject.AddComponent<LayoutElement>().preferredHeight = 86f;
+        TextMeshProUGUI name = UIFactory.Text("Name", row, $"World {world + 1} · {title}", theme.HeadingSize, theme.Ink, TextAlignmentOptions.BottomLeft, true);
+        UIFactory.Stretch(name.rectTransform);
+        name.rectTransform.offsetMin = new Vector2(10f, 8f);
+        UIFactory.Outline(name, Color.white, 0.22f);
+        TextMeshProUGUI count = UIFactory.Text("Stars", row, $"{stars}/{(last - firstLevel) * 3}", theme.BodySize, theme.Ink, TextAlignmentOptions.BottomRight, true);
+        UIFactory.Stretch(count.rectTransform);
+        count.rectTransform.offsetMin = new Vector2(0f, 10f);
+        count.rectTransform.offsetMax = new Vector2(-70f, 0f);
+        UIFactory.Outline(count, Color.white, 0.22f);
+        Image star = UIFactory.Icon("Star", row, UIFactory.SheetOr("icon_star", UISprites.Star), Color.white, 52f);
+        UIFactory.Place(star.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-10f, 6f), star.rectTransform.sizeDelta);
+    }
+
+    /// <summary>
+    /// With 25 levels the list is long, so it opens scrolled to the newest unlocked level.
+    /// Waits one frame: the layout group positions the cards only after they are created.
+    /// </summary>
+    private IEnumerator ScrollTo(RectTransform card)
+    {
+        yield return null;
+        if (card == null) yield break;
+        Canvas.ForceUpdateCanvases();
+        ScrollRect scroll = levelList.GetComponentInParent<ScrollRect>();
+        float overflow = levelList.rect.height - scroll.viewport.rect.height;
+        if (overflow <= 0f) yield break;
+        // distance of the card from the top of the list, keeping one card's room above it
+        float fromTop = -card.localPosition.y - card.rect.height * 1.5f;
+        scroll.verticalNormalizedPosition = 1f - Mathf.Clamp01(fromTop / overflow);
+    }
+
+    private RectTransform LevelCard(int index)
     {
         PuzzleLevel lvl = game.GetLevel(index);
         bool unlocked = game.IsUnlocked(index);
@@ -411,6 +503,7 @@ public class MenuUI : MonoBehaviour
             Image lockIcon = UIFactory.Icon("Locked", face, UISprites.Lock, theme.InkSoft, 70f);
             UIFactory.Place(lockIcon.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-58f, 0f), lockIcon.rectTransform.sizeDelta);
         }
+        return card;
     }
 
     // =====================================================================
@@ -421,15 +514,70 @@ public class MenuUI : MonoBehaviour
     {
         UIPanel panel = Screen("Shop", shopBackground, listVeil, out RectTransform root);
         Header(root, "Shop");
-        shopList = ScrollList(root, "Upgrade List");
+        // Category tabs under the title, then the cards of the chosen category.
+        shopTabs = UIFactory.Rect("Category Tabs", root);
+        shopTabs.anchorMin = new Vector2(0f, 1f);
+        shopTabs.anchorMax = new Vector2(1f, 1f);
+        shopTabs.pivot = new Vector2(0.5f, 1f);
+        shopTabs.offsetMin = new Vector2(margin, -170f - tabHeight);
+        shopTabs.offsetMax = new Vector2(-margin, -170f);
+        HorizontalLayoutGroup row = shopTabs.gameObject.AddComponent<HorizontalLayoutGroup>();
+        row.spacing = 14f;
+        row.childControlWidth = true;
+        row.childControlHeight = true;
+        row.childForceExpandWidth = true;
+        shopList = ScrollList(root, "Upgrade List", 190f + tabHeight);
         return panel;
     }
 
     private void FillShop()
     {
+        FillTabs();
         ClearList(shopList);
         foreach (UpgradeData u in game.Config.Upgrades.All)
-            if (u != null) UpgradeCard(u);
+            if (u != null && (shopCategory == AllCategory || CategoryOf(u.Id) == shopCategory)) UpgradeCard(u);
+    }
+
+    /// <summary>One tab per category; the chosen one is pink, the others cream.</summary>
+    private void FillTabs()
+    {
+        ClearList(shopTabs);
+        foreach (string category in ShopCategories)
+        {
+            bool chosen = category == shopCategory;
+            Button tab = UIFactory.Button(category, shopTabs, category, chosen ? ButtonStyle.Primary : ButtonStyle.Light, null, theme.BodySize);
+            string c = category; // copy for the lambda (each tab must remember its own category)
+            tab.onClick.AddListener(() => { shopCategory = c; FillShop(); });
+        }
+    }
+
+    /// <summary>Which shop tab an upgrade belongs to.</summary>
+    private static string CategoryOf(UpgradeId id)
+    {
+        switch (id)
+        {
+            case UpgradeId.PixieHelper:
+            case UpgradeId.QueensBlessing: return "Magic";
+            case UpgradeId.GoldenSpoon: return "Coins";
+            default: return "Kitchen"; // shelf, ribbon, bowl charms
+        }
+    }
+
+    /// <summary>
+    /// The painted picture from the UI sheet for an upgrade. "framed" pictures already have
+    /// their own cream tile; the others sit in a coloured circle.
+    /// </summary>
+    private static (string sprite, bool framed) PictureFor(UpgradeId id)
+    {
+        switch (id)
+        {
+            case UpgradeId.EnchantedShelf: return ("slot_honey", true);   // a jar on the shelf
+            case UpgradeId.GoldenSpoon: return ("icon_coin", false);
+            case UpgradeId.PixieHelper: return ("fairy_portrait", false);
+            case UpgradeId.WovenRibbon: return ("slot_gift", true);       // a ribbon bow
+            case UpgradeId.QueensBlessing: return ("slot_potion", true);  // a magic potion
+            default: return ("icon_gem", false);                          // Bowl Charms
+        }
     }
 
     private static Sprite IconFor(UpgradeId id)
@@ -454,11 +602,23 @@ public class MenuUI : MonoBehaviour
         (RectTransform card, RectTransform face) = UIFactory.PanelCard(u.DisplayName, shopList);
         card.gameObject.AddComponent<LayoutElement>().preferredHeight = 300f;
 
-        Image circle = UIFactory.Icon("Icon Circle", face, UISprites.Circle, Color.Lerp(u.Accent, Color.white, 0.55f), 130f);
-        UIFactory.Place(circle.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(26f, -26f), circle.rectTransform.sizeDelta);
-        bool coloured = u.Id == UpgradeId.GoldenSpoon; // the coin icon has its own colours
-        Image icon = UIFactory.Icon("Icon", circle.rectTransform, IconFor(u.Id), coloured ? Color.white : u.Accent, 84f);
-        UIFactory.Place(icon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, icon.rectTransform.sizeDelta);
+        (string pictureName, bool framed) = PictureFor(u.Id);
+        Sprite picture = theme.Sheet(pictureName);
+        if (picture != null && framed)
+        {
+            // A painted item tile from the sheet, shown as it is.
+            Image tile = UIFactory.Icon("Picture", face, picture, Color.white, 140f);
+            UIFactory.Place(tile.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(20f, -20f), tile.rectTransform.sizeDelta);
+        }
+        else
+        {
+            Image circle = UIFactory.Icon("Icon Circle", face, UISprites.Circle, Color.Lerp(u.Accent, Color.white, 0.55f), 130f);
+            UIFactory.Place(circle.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(26f, -26f), circle.rectTransform.sizeDelta);
+            if (picture != null) circle.gameObject.AddComponent<Mask>(); // keeps the fairy's wings inside the circle
+            bool coloured = picture != null || u.Id == UpgradeId.GoldenSpoon; // pictures have their own colours
+            Image icon = UIFactory.Icon("Icon", circle.rectTransform, picture != null ? picture : IconFor(u.Id), coloured ? Color.white : u.Accent, picture != null ? 104f : 84f);
+            UIFactory.Place(icon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, icon.rectTransform.sizeDelta);
+        }
 
         TextMeshProUGUI name = UIFactory.Text("Name", face, u.DisplayName, theme.HeadingSize * 0.85f, theme.Ink, TextAlignmentOptions.TopLeft, true);
         UIFactory.Place(name.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(180f, -24f), new Vector2(560f, 54f));
@@ -579,6 +739,7 @@ public class MenuUI : MonoBehaviour
         slider.minValue = 0f;
         slider.maxValue = 1f;
         slider.onValueChanged.AddListener(onChange); // saves at once through the GameManager
+        slider.onValueChanged.AddListener(_ => game.Audio.PlaySliderTick()); // hear the new volume
         return slider;
     }
 

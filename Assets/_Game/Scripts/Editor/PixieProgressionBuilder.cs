@@ -65,6 +65,7 @@ public static class PixieProgressionBuilder
         // The AudioMixer is made by hand once (see EXPLAIN); wire it when it exists.
         var mixer = AssetDatabase.LoadAssetAtPath<UnityEngine.Audio.AudioMixer>(MixerPath);
         if (mixer != null) SetIfEmpty(cfg, "mixer", mixer);
+        SetIfEmpty(cfg, "sounds", BuildSounds());
         cfg.ApplyModifiedPropertiesWithoutUndo();
 
         AssetDatabase.SaveAssets();
@@ -94,6 +95,31 @@ public static class PixieProgressionBuilder
         }
         if (p.objectReferenceValue == null) p.objectReferenceValue = value;
     }
+
+    /// <summary>
+    /// The SoundBank, filled from the Kenney interface sounds in Art/Sounds (found by file
+    /// name). A slot already filled by hand is kept; a missing file leaves the slot empty and
+    /// the game uses a tone made in code.
+    /// </summary>
+    private static SoundBank BuildSounds()
+    {
+        SoundBank bank = LoadOrCreate<SoundBank>(ResourcesDir + "/SoundBank.asset", out _);
+        var so = new SerializedObject(bank);
+        SetIfEmpty(so, "click", Sound("click_002"));
+        SetIfEmpty(so, "sliderTick", Sound("toggle_001"));
+        SetIfEmpty(so, "coin", Sound("glass_002"));
+        SetIfEmpty(so, "buy", Sound("confirmation_002"));
+        SetIfEmpty(so, "error", Sound("error_001"));
+        SetIfEmpty(so, "star", Sound("maximize_006"));
+        SetIfEmpty(so, "unlock", Sound("maximize_003"));
+        SetIfEmpty(so, "timerTick", Sound("tick_002"));
+        so.ApplyModifiedPropertiesWithoutUndo();
+        EditorUtility.SetDirty(bank);
+        return bank;
+    }
+
+    private static AudioClip Sound(string fileName) =>
+        AssetDatabase.LoadAssetAtPath<AudioClip>($"Assets/_Game/Art/Sounds/{fileName}.ogg");
 
     private static T LoadOrCreate<T>(string path, out bool created) where T : ScriptableObject
     {
