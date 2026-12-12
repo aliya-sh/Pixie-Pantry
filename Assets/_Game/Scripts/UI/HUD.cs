@@ -629,6 +629,8 @@ public class HUD : MonoBehaviour
         resultLevel.text = level != null ? level.LevelName : "";
         resultStats.text = $"Time {time:0.0}s   ·   Wilted {wilted}";
         resultTip.text = starCount < 3 ? "Serve faster to earn more stars." : "A perfect feast!";
+        int daily = GameManager.Instance.LastDailyBonus;
+        if (daily > 0) resultTip.text = $"Daily challenge complete! +{daily} bonus coins";
         resultCoins.text = "+0";
         lastCoins = coins;
         resultLose.gameObject.SetActive(false);

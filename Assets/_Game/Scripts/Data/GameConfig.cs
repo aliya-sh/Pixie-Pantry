@@ -21,6 +21,17 @@ public class GameConfig : ScriptableObject
     [Tooltip("Button, coin, star, win and lose sounds.")]
     [SerializeField] private SoundBank sounds;
 
+    [Header("Online: daily challenge (REST call)")]
+    [Tooltip("JSON file with the daily challenge. Edit the file online to change the challenge without a new build.")]
+    [SerializeField] private string dailyChallengeUrl =
+        "https://raw.githubusercontent.com/aliya-sh/Pixie-Pantry/main/Online/daily_challenge.json";
+    [Tooltip("Seconds before a slow request counts as offline.")]
+    [SerializeField, Min(1)] private int requestTimeout = 10;
+    [Tooltip("How many times to try before showing the offline message.")]
+    [SerializeField, Min(1)] private int requestAttempts = 3;
+    [Tooltip("Seconds to wait before the 2nd try (the 3rd waits twice as long).")]
+    [SerializeField, Min(0f)] private float retryDelay = 2f;
+
     [Header("Scenes (must be in Build Settings)")]
     [SerializeField] private string menuScene = "Menu";
     [SerializeField] private string gameScene = "Pantry";
@@ -31,6 +42,10 @@ public class GameConfig : ScriptableObject
     public UITheme Theme => theme;
     public UnityEngine.Audio.AudioMixer Mixer => mixer;
     public SoundBank Sounds => sounds;
+    public string DailyChallengeUrl => dailyChallengeUrl;
+    public int RequestTimeout => requestTimeout;
+    public int RequestAttempts => requestAttempts;
+    public float RetryDelay => retryDelay;
     public string MenuScene => menuScene;
     public string GameScene => gameScene;
 }

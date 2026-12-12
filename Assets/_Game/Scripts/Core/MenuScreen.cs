@@ -5,5 +5,6 @@ public enum MenuScreen
     Main,
     LevelSelect,
     Shop,
-    Settings
+    Settings,
+    Credits
 }

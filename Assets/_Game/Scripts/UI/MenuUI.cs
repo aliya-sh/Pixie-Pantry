@@ -34,6 +34,11 @@ public class MenuUI : MonoBehaviour
     [Tooltip("Height of the shop's category tabs.")]
     [SerializeField, Min(1f)] private float tabHeight = 96f;
 
+    [Header("Daily challenge card (main menu)")]
+    [SerializeField] private float dailyCardY = -690f;
+    [SerializeField] private Vector2 dailyCardSize = new Vector2(860f, 230f);
+    [SerializeField, Min(1f)] private float dailyButtonWidth = 250f;
+
     [Header("Level select")]
     [Tooltip("Levels are shown in worlds of this many, each under its own heading.")]
     [SerializeField, Min(1)] private int levelsPerWorld = 5;
@@ -44,6 +49,8 @@ public class MenuUI : MonoBehaviour
     private GameManager game;
     private readonly Dictionary<MenuScreen, UIPanel> screens = new Dictionary<MenuScreen, UIPanel>();
     private MenuScreen current = MenuScreen.Splash;
+    private TextMeshProUGUI dailyText;
+    private Button dailyButton;
 
     // live parts that change after building
     private readonly List<TextMeshProUGUI> coinLabels = new List<TextMeshProUGUI>();
@@ -73,17 +80,28 @@ public class MenuUI : MonoBehaviour
         screens[MenuScreen.LevelSelect] = BuildLevelSelect();
         screens[MenuScreen.Shop] = BuildShop();
         screens[MenuScreen.Settings] = BuildSettings();
+        screens[MenuScreen.Credits] = BuildCredits();
         foreach (UIPanel p in screens.Values) p.HideInstant();
     }
 
-    private void OnEnable() => GameManager.Instance.CoinsChanged += OnCoinsChanged;
+    private void OnEnable()
+    {
+        GameManager.Instance.CoinsChanged += OnCoinsChanged;
+        if (GameManager.Instance.Daily != null) GameManager.Instance.Daily.Changed += RefreshDaily;
+    }
+
     private void OnDisable()
     {
-        if (GameManager.Exists) GameManager.Instance.CoinsChanged -= OnCoinsChanged;
+        if (!GameManager.Exists) return;
+        GameManager.Instance.CoinsChanged -= OnCoinsChanged;
+        if (GameManager.Instance.Daily != null) GameManager.Instance.Daily.Changed -= RefreshDaily;
     }
 
     private void Start()
     {
+        // Online: ask for today's challenge. The card shows "loading" until the answer comes.
+        if (game.Daily != null) game.Daily.Fetch();
+        RefreshDaily();
         MenuScreen first = game.RequestedScreen;
         Show(first);
         if (first == MenuScreen.Splash) StartCoroutine(SplashThenMain());
@@ -123,6 +141,7 @@ public class MenuUI : MonoBehaviour
             sfxSlider.SetValueWithoutNotify(game.SfxVolume);
         }
         RefreshCounters();
+        if (screen == MenuScreen.Main) RefreshDaily();
         screens[screen].Show();
     }
 
@@ -314,6 +333,7 @@ public class MenuUI : MonoBehaviour
         CoinPill(root, new Vector2(-margin, -margin - 8f));
 
         GameTitle(root, -400f);
+        BuildDailyCard(root);
 
         // The buttons sit on a frosted cream card in the lower half, over the grass.
         (RectTransform card, RectTransform face) = UIFactory.Card("Menu Card", root,
@@ -336,6 +356,69 @@ public class MenuUI : MonoBehaviour
         UIFactory.Place(credit.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 50f), new Vector2(800f, 50f));
         UIFactory.Outline(credit, Color.white, 0.2f);
         return panel;
+    }
+
+    // ---------- daily challenge (online feature) ----------
+
+    private void BuildDailyCard(RectTransform root)
+    {
+        (RectTransform card, RectTransform face) = UIFactory.PanelCard("Daily Challenge", root);
+        UIFactory.Place(card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, dailyCardY), dailyCardSize);
+
+        dailyText = UIFactory.Text("Text", face, "", theme.SmallSize, theme.Ink, TextAlignmentOptions.MidlineLeft, false);
+        UIFactory.Stretch(dailyText.rectTransform, 26f);
+        dailyText.rectTransform.offsetMax = new Vector2(-(dailyButtonWidth + 50f), -20f); // room for the button
+
+        dailyButton = UIFactory.Button("Daily Button", face, "Play", ButtonStyle.Secondary, UISprites.Play, theme.BodySize);
+        UIFactory.Place((RectTransform)dailyButton.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+            new Vector2(-26f, 0f), new Vector2(dailyButtonWidth, 104f));
+        dailyButton.onClick.AddListener(OnDailyButton);
+    }
+
+    /// <summary>Redraws the card for the challenge's current status (called by Daily.Changed).</summary>
+    private void RefreshDaily()
+    {
+        if (dailyText == null) return;
+        DailyChallenge daily = game.Daily;
+        const string title = "<b>Daily Challenge</b>\n";
+
+        if (daily == null || daily.Status == DailyStatus.NotStarted || daily.Status == DailyStatus.Loading)
+        {
+            dailyText.text = title + "Asking the Pixie Post...";
+            UIFactory.SetLabel(dailyButton, "...");
+            UIFactory.SetInteractable(dailyButton, false);
+        }
+        else if (daily.Status == DailyStatus.Offline)
+        {
+            // Friendly offline message: nothing else in the game needs the internet.
+            dailyText.text = title + "<size=85%>Can't reach the Pixie Post. Check your internet. Everything else works offline!</size>";
+            UIFactory.SetLabel(dailyButton, "Retry");
+            UIFactory.SetInteractable(dailyButton, true);
+        }
+        else if (game.DailyDoneToday)
+        {
+            dailyText.text = title + "Done for today! Come back tomorrow.";
+            UIFactory.SetLabel(dailyButton, "Done");
+            UIFactory.SetInteractable(dailyButton, false);
+        }
+        else
+        {
+            int index = game.DailyLevel;
+            PuzzleLevel level = game.GetLevel(index);
+            string name = level != null ? level.LevelName : "";
+            dailyText.text = $"{title}Level {index + 1}: {name}\n" +
+                             $"<size=85%>Win with {daily.MinStars}+ stars: <b>+{daily.BonusCoins} coins</b></size>";
+            UIFactory.SetLabel(dailyButton, "Play");
+            UIFactory.SetInteractable(dailyButton, true);
+        }
+    }
+
+    private void OnDailyButton()
+    {
+        DailyChallenge daily = game.Daily;
+        if (daily == null) return;
+        if (daily.Status == DailyStatus.Offline) daily.Fetch(); // Retry
+        else if (daily.Status == DailyStatus.Ready && !game.DailyDoneToday) game.PlayLevel(game.DailyLevel);
     }
 
     private void MainButton(RectTransform parent, string label, string sheetName, ButtonStyle style, Sprite icon, float top, float height, UnityEngine.Events.UnityAction onClick)
@@ -684,20 +767,46 @@ public class MenuUI : MonoBehaviour
         UIFactory.Place((RectTransform)reset.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -560f), new Vector2(560f, 116f));
         reset.onClick.AddListener(() => confirmReset.Show());
 
-        // Credits
-        (RectTransform creditCard, RectTransform creditFace) = UIFactory.PanelCard("Credits", root);
-        UIFactory.Place(creditCard, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -720f), new Vector2(FullWidth, 380f));
-        TextMeshProUGUI credits = UIFactory.Text("Text", creditFace,
-            "<b>Credits</b>\n" +
-            "Game, code and design: <b>Aliya Shahid</b>\n" +
-            "Models: Kenney (kenney.nl) and Kay Lousberg / KayKit (CC0)\n" +
-            "\"Blueberry\" by Poly by Google via Poly Pizza (CC-BY)\n" +
-            "Sounds: Kenney (CC0) · Music: made in code\n" +
-            "Font: Fredoka (SIL Open Font License)",
-            theme.SmallSize * 0.9f, theme.Ink, TextAlignmentOptions.Center, false);
-        UIFactory.Stretch(credits.rectTransform, 34f);
+        // Credits have their own screen (free assets must be credited).
+        Button creditsButton = UIFactory.Button("Credits", root, "Credits", ButtonStyle.Light, UISprites.Star, theme.BodySize);
+        UIFactory.Place((RectTransform)creditsButton.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -710f), new Vector2(560f, 116f));
+        creditsButton.onClick.AddListener(() => Show(MenuScreen.Credits));
 
         confirmReset = BuildConfirm();
+        return panel;
+    }
+
+    // =====================================================================
+    // Credits
+    // =====================================================================
+
+    private UIPanel BuildCredits()
+    {
+        UIPanel panel = Screen("Credits", settingsBackground, listVeil, out RectTransform root);
+        Header(root, "Credits");
+
+        (RectTransform card, RectTransform face) = UIFactory.PanelCard("Credits Card", root);
+        UIFactory.Place(card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -190f), new Vector2(FullWidth, 1240f));
+        TextMeshProUGUI text = UIFactory.Text("Text", face,
+            "<b>Pixie Pantry</b>\n" +
+            "Game design, code and levels: <b>Aliya Shahid</b>\n" +
+            "CG223 Game Programming, Air University\n\n" +
+            "<b>3D models</b>\n" +
+            "Food Kit by Kenney (kenney.nl), CC0\n" +
+            "KayKit Restaurant Bits, Adventurers,\n" +
+            "Medieval Hexagon Pack and Halloween Bits\n" +
+            "by Kay Lousberg (kaylousberg.com), CC0\n" +
+            "\"Blueberry\" by Poly by Google, via Poly Pizza, CC-BY 3.0\n\n" +
+            "<b>Sound</b>\n" +
+            "Interface Sounds by Kenney (kenney.nl), CC0\n" +
+            "Music and jingles: made in code\n\n" +
+            "<b>Font</b>\n" +
+            "Fredoka, SIL Open Font License\n\n" +
+            "<b>Made with</b>\n" +
+            "Unity 6, Universal Render Pipeline, Cinemachine, TextMeshPro",
+            theme.BodySize, theme.Ink, TextAlignmentOptions.Center, false);
+        text.lineSpacing = 8f; // a little air between the lines
+        UIFactory.Stretch(text.rectTransform, 44f);
         return panel;
     }
 

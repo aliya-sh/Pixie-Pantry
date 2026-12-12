@@ -18,6 +18,8 @@ public class SaveData
     [Tooltip("Best clear time per level in seconds; 0 = never cleared.")]
     public float[] bestTimes = new float[0];
     public int[] upgradeLevels = new int[0];
+    [Tooltip("Server day number of the last daily challenge bonus (0 = never). One bonus per day.")]
+    public int dailyClaimedDay;
 
     [Header("Settings")]
     [Range(0f, 1f)] public float musicVolume = 0.8f;

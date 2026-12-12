@@ -50,12 +50,16 @@ public class GameManager : MonoBehaviour
     public GameConfig Config { get; private set; }
     /// <summary>Music, menu sounds and the mixer (lives on this same object).</summary>
     public AudioManager Audio { get; private set; }
+    /// <summary>The online daily challenge (lives on this same object).</summary>
+    public DailyChallenge Daily { get; private set; }
     public GameState State { get; private set; } = GameState.Menu;
     /// <summary>Level to play next (index into the LevelDatabase). -1 = not chosen yet.</summary>
     public int CurrentLevel { get; private set; } = -1;
     /// <summary>Coins the last finished run paid (shown on the result screen, doubled by the ad).</summary>
     public int LastRunCoins { get; private set; }
     public bool LastRunAdClaimed { get; private set; }
+    /// <summary>Daily challenge bonus paid by the last win (0 = none). Shown on the win screen.</summary>
+    public int LastDailyBonus { get; private set; }
 
     private SaveData Save => SaveSystem.Data;
 
@@ -70,6 +74,8 @@ public class GameManager : MonoBehaviour
         Save.EnsureSize(LevelCount, System.Enum.GetValues(typeof(UpgradeId)).Length);
         Audio = gameObject.AddComponent<AudioManager>();
         Audio.Init(Config);
+        Daily = gameObject.AddComponent<DailyChallenge>();
+        Daily.Init(Config);
     }
 
     // ---------- state machine ----------
@@ -161,6 +167,14 @@ public class GameManager : MonoBehaviour
         return true;
     }
 
+    // ---------- daily challenge ----------
+
+    /// <summary>Today's challenge level, or -1 while it is loading or offline.</summary>
+    public int DailyLevel => Daily != null ? Daily.LevelFor(Save.highestUnlocked + 1) : -1;
+
+    /// <summary>True once today's bonus has been paid.</summary>
+    public bool DailyDoneToday => Daily != null && Daily.Status == DailyStatus.Ready && Save.dailyClaimedDay == Daily.Day;
+
     // ---------- finishing a run ----------
 
     /// <summary>
@@ -169,6 +183,10 @@ public class GameManager : MonoBehaviour
     /// </summary>
     public int RecordWin(int levelIndex, int stars, float time, int bowlsServed)
     {
+        // Daily challenge: checked BEFORE the next level unlocks, because unlocking changes
+        // which level is today's (it depends on how many levels are open).
+        bool dailyWin = levelIndex == DailyLevel && !DailyDoneToday && stars >= Daily.MinStars;
+
         RewardSettings r = Config.Rewards;
         float coins = r.WinCoins + r.CoinsPerStar * stars
                       + UpgradeValue(UpgradeId.BowlCharms) * bowlsServed;
@@ -183,8 +201,15 @@ public class GameManager : MonoBehaviour
         Save.highestUnlocked = Mathf.Clamp(Mathf.Max(Save.highestUnlocked, levelIndex + 1), 0, LevelCount - 1);
 
         FinishRun(earned);
+        if (dailyWin)
+        {
+            Save.dailyClaimedDay = Daily.Day; // once per day
+            LastDailyBonus = Daily.BonusCoins;
+            AddCoins(LastDailyBonus);          // saves too
+        }
         SetState(GameState.Won);
-        return earned;
+        // The bonus is not in LastRunCoins, so the 2x ad doubles only the run's own coins.
+        return earned + LastDailyBonus;
     }
 
     /// <summary>Testing only (Pixie Pantry > Debug menu): opens every level so late ones can be checked.</summary>
@@ -209,6 +234,7 @@ public class GameManager : MonoBehaviour
 
     private void FinishRun(int earned)
     {
+        LastDailyBonus = 0;
         LastRunCoins = earned;
         LastRunAdClaimed = false;
         AddCoins(earned); // AddCoins also saves
