@@ -41,3 +41,8 @@ Thumbs.db
 
 # Exported project zips
 /A_*_A*.zip
+
+# Local scratch and Unity scene-recovery copies
+/.utmp/
+/[Aa]ssets/_Recovery/
+/[Aa]ssets/_Recovery.meta
