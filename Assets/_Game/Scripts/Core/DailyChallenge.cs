@@ -41,6 +41,12 @@ public class DailyChallenge : MonoBehaviour
     /// <summary>Why the last request failed (for the Console; the player sees a friendly text).</summary>
     public string Error { get; private set; } = "";
 
+    /// <summary>
+    /// True once the pop-up has been shown this session, so it opens by itself only once
+    /// (not every time the player comes back to the menu). Not saved: a new session asks again.
+    /// </summary>
+    public bool PopupSeen { get; set; }
+
     /// <summary>Raised whenever Status changes, so the menu card can redraw.</summary>
     public event Action Changed;
 

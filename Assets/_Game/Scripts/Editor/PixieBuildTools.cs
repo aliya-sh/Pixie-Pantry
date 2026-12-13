@@ -6,43 +6,81 @@ using UnityEditor.Build.Reporting;
 using UnityEngine;
 
 /// <summary>
-/// Menu Pixie Pantry > Build > Windows / Android. Sets the player settings for a portrait
-/// 1080 × 1920 game and builds into the Builds folder (ignored by git).
+/// Menu Pixie Pantry > Build > Windows / Android / iOS / All three. Sets the player settings
+/// for a portrait 1080 × 1920 game and builds into the Builds folder (ignored by git).
+/// iOS on a Windows PC: Unity makes an Xcode project. Turning that into an app needs a Mac
+/// with Xcode (Apple only allows that), so the iOS build is the project to open there.
 /// </summary>
 public static class PixieBuildTools
 {
     private const string ProductName = "Pixie Pantry";
     private const string Company = "Aliya Shahid";
     private const string AndroidId = "com.aliyashahid.pixiepantry";
+    private const string IOSId = "com.aliyashahid.pixiepantry"; // same id on both stores
     private const int WindowWidth = 540;   // half of 1080 × 1920, so the window fits on a laptop screen
     private const int WindowHeight = 960;
 
     [MenuItem("Pixie Pantry/Build/Windows (.exe)")]
-    public static void BuildWindows()
+    public static void BuildWindows() => BuildWindows(true);
+
+    private static bool BuildWindows(bool reveal)
     {
         ApplyCommonSettings();
         PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
         PlayerSettings.defaultScreenWidth = WindowWidth;
         PlayerSettings.defaultScreenHeight = WindowHeight;
         PlayerSettings.resizableWindow = false;
-        Build(BuildTarget.StandaloneWindows64, "Builds/Windows/PixiePantry.exe");
+        return Build(BuildTarget.StandaloneWindows64, "Builds/Windows/PixiePantry.exe", reveal);
     }
 
     [MenuItem("Pixie Pantry/Build/Android (.apk)")]
-    public static void BuildAndroid()
+    public static void BuildAndroid() => BuildAndroid(true);
+
+    private static bool BuildAndroid(bool reveal)
     {
         if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Android, BuildTarget.Android))
         {
             EditorUtility.DisplayDialog("Android", "Android Build Support is not installed.\n\n" +
                 "Unity Hub > Installs > this Unity version > Add modules > Android Build Support " +
                 "(with OpenJDK and Android SDK & NDK), then try again.", "OK");
-            return;
+            return false;
         }
         ApplyCommonSettings();
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, AndroidId);
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel25;
         EditorUserBuildSettings.buildAppBundle = false; // an .apk that installs directly
-        Build(BuildTarget.Android, "Builds/Android/PixiePantry.apk");
+        return Build(BuildTarget.Android, "Builds/Android/PixiePantry.apk", reveal);
+    }
+
+    [MenuItem("Pixie Pantry/Build/iOS (Xcode project)")]
+    public static void BuildIOS() => BuildIOS(true);
+
+    private static bool BuildIOS(bool reveal)
+    {
+        if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.iOS, BuildTarget.iOS))
+        {
+            EditorUtility.DisplayDialog("iOS", "iOS Build Support is not installed.\n\n" +
+                "Unity Hub > Installs > this Unity version > Add modules > iOS Build Support, then try again.", "OK");
+            return false;
+        }
+        ApplyCommonSettings();
+        PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.iOS, IOSId);
+        PlayerSettings.iOS.targetDevice = iOSTargetDevice.iPhoneAndiPad;
+        PlayerSettings.iOS.targetOSVersionString = "15.0";
+        return Build(BuildTarget.iOS, "Builds/iOS", reveal);
+    }
+
+    /// <summary>
+    /// Builds all three, one after another, ending on Windows so the Editor is left on the
+    /// platform it is normally used on. Stops at the first failure.
+    /// </summary>
+    [MenuItem("Pixie Pantry/Build/All three (Android, iOS, Windows)")]
+    public static void BuildAll()
+    {
+        bool ok = BuildAndroid(false) && BuildIOS(false) && BuildWindows(false);
+        Debug.Log(ok ? "Pixie Pantry: all three builds finished (Builds/Android, Builds/iOS, Builds/Windows)."
+                     : "Pixie Pantry: Build All stopped at a failed build. See the Console.");
+        if (ok) EditorUtility.RevealInFinder("Builds/Windows");
     }
 
     private static void ApplyCommonSettings()
@@ -52,7 +90,7 @@ public static class PixieBuildTools
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
     }
 
-    private static void Build(BuildTarget target, string path)
+    private static bool Build(BuildTarget target, string path, bool reveal)
     {
         // A scene deleted from the project can stay listed in Build Settings, and BuildPlayer
         // then fails on its path. Drop such entries from the list before building.
@@ -66,21 +104,21 @@ public static class PixieBuildTools
         if (scenes.Length == 0)
         {
             EditorUtility.DisplayDialog("Build", "No scenes in Build Settings. Run Pixie Pantry > Build Scene first.", "OK");
-            return;
+            return false;
         }
-        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        // iOS builds into a folder (the Xcode project); the others into a file inside one.
+        Directory.CreateDirectory(target == BuildTarget.iOS ? path : Path.GetDirectoryName(path));
         BuildReport report = BuildPipeline.BuildPlayer(scenes, path, target, BuildOptions.None);
         if (report.summary.result == BuildResult.Succeeded)
         {
             // report.summary.totalSize also counts files that are never shipped (the IL2CPP backup
             // folder on Android is ~650 MB), so measure what the player actually gets instead.
-            Debug.Log($"Pixie Pantry: build finished ({ShippedSize(path) / (1024 * 1024)} MB to ship) at {path}");
-            EditorUtility.RevealInFinder(path);
+            Debug.Log($"Pixie Pantry: {target} build finished ({ShippedSize(path) / (1024 * 1024)} MB) at {path}");
+            if (reveal) EditorUtility.RevealInFinder(path);
+            return true;
         }
-        else
-        {
-            Debug.LogError($"Pixie Pantry: build failed ({report.summary.result}). See the Console for details.");
-        }
+        Debug.LogError($"Pixie Pantry: {target} build failed ({report.summary.result}). See the Console for details.");
+        return false;
     }
 
     /// <summary>
@@ -90,7 +128,8 @@ public static class PixieBuildTools
     private static long ShippedSize(string path)
     {
         if (path.EndsWith(".apk")) return new FileInfo(path).Length;
-        return new DirectoryInfo(Path.GetDirectoryName(path))
+        string folder = Directory.Exists(path) ? path : Path.GetDirectoryName(path); // iOS: the folder itself
+        return new DirectoryInfo(folder)
             .GetFiles("*", SearchOption.AllDirectories)
             .Where(f => !f.FullName.Contains("DoNotShip") && !f.FullName.Contains("DontShip"))
             .Sum(f => f.Length);

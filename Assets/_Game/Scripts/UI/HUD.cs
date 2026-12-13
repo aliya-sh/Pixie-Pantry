@@ -489,6 +489,7 @@ public class HUD : MonoBehaviour
         Button resume = UIFactory.Button("Resume", face, "Resume", ButtonStyle.Secondary, UISprites.Play);
         UIFactory.Place((RectTransform)resume.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, top - 140f), new Vector2(540f, theme.ButtonHeight));
         resume.onClick.AddListener(() => { pausePanel.Hide(); manager.Resume(); });
+        UIFactory.CloseButton(card, () => { pausePanel.Hide(); manager.Resume(); }); // X = Resume
 
         Button restart = UIFactory.Button("Restart", face, "Restart", ButtonStyle.Light, UISprites.Restart);
         UIFactory.Place((RectTransform)restart.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, top - 290f), new Vector2(540f, theme.ButtonHeight));

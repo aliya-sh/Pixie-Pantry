@@ -173,7 +173,7 @@ PlayerSettings:
   applicationIdentifier:
     Android: com.aliyashahid.pixiepantry
     Standalone: com.Unity-Technologies.com.unity.template.urp-blank
-    iPhone: com.Unity-Technologies.com.unity.template.urp-blank
+    iPhone: com.aliyashahid.pixiepantry
   buildNumber:
     Standalone: 0
     VisionOS: 0
@@ -534,6 +534,9 @@ PlayerSettings:
     m_StaticBatching: 1
     m_DynamicBatching: 0
   - m_BuildTarget: Android
+    m_StaticBatching: 1
+    m_DynamicBatching: 0
+  - m_BuildTarget: iPhone
     m_StaticBatching: 1
     m_DynamicBatching: 0
   m_BuildTargetShaderSettings: []

@@ -14,7 +14,7 @@ public class UITheme : ScriptableObject
     [Header("Surfaces")]
     [SerializeField] private Color panel = new Color(1f, 0.97f, 0.91f);           // cream cards
     [SerializeField] private Color panelShade = new Color(0.91f, 0.84f, 0.78f);   // the card's bottom edge
-    [SerializeField] private Color overlay = new Color(0.12f, 0.07f, 0.22f, 0.72f);
+    [SerializeField] private Color overlay = new Color(0f, 0f, 0f, 0.9f); // high, because UI blends in linear light here
     [SerializeField] private Color track = new Color(0.89f, 0.84f, 0.92f);        // empty part of a bar
     [SerializeField] private Color shadow = new Color(0.17f, 0.10f, 0.28f, 0.28f);
 
@@ -41,6 +41,14 @@ public class UITheme : ScriptableObject
     [SerializeField, Min(0f)] private float shadeDepth = 10f;     // how thick the "lip" under a card/button is
     [SerializeField] private Vector2 shadowOffset = new Vector2(0f, -12f);
     [SerializeField, Min(1f)] private float buttonHeight = 120f;
+    [Tooltip("Size of every main menu button (Play, Shop, Settings, Quit): one size for all.")]
+    [SerializeField] private Vector2 menuButtonSize = new Vector2(300f, 96f);
+    [Tooltip("Space between the stacked main menu buttons.")]
+    [SerializeField, Min(0f)] private float menuButtonGap = 30f;
+    [Tooltip("The round X that closes a pop-up.")]
+    [SerializeField, Min(1f)] private float closeButtonSize = 96f;
+    [Tooltip("Where the X's centre sits, measured from the card's top-right corner.")]
+    [SerializeField] private Vector2 closeButtonInset = new Vector2(-34f, -34f);
 
     [Header("Text sizes")]
     [SerializeField, Min(1f)] private float titleSize = 66f;
@@ -78,6 +86,10 @@ public class UITheme : ScriptableObject
     public float ShadeDepth => shadeDepth;
     public Vector2 ShadowOffset => shadowOffset;
     public float ButtonHeight => buttonHeight;
+    public Vector2 MenuButtonSize => menuButtonSize;
+    public float MenuButtonGap => menuButtonGap;
+    public float CloseButtonSize => closeButtonSize;
+    public Vector2 CloseButtonInset => closeButtonInset;
     public float TitleSize => titleSize;
     public float HeadingSize => headingSize;
     public float BodySize => bodySize;

@@ -307,13 +307,42 @@ public static class UIFactory
 
     // ---------- whole-screen pieces ----------
 
-    /// <summary>A full-screen dimmed backdrop that catches taps, with a UIPanel to show/hide it.</summary>
+    /// <summary>
+    /// The one backdrop every pop-up in the game uses, so they all look and behave the same:
+    /// a blurred copy of the screen behind (BackdropBlur), a black dim on top that catches
+    /// taps, and a UIPanel to show/hide it. Cards and buttons are added as children after it.
+    /// </summary>
     public static UIPanel Overlay(string name, Transform parent)
     {
-        Image dim = Image(name, parent, null, Theme.Overlay, true);
+        RectTransform root = Rect(name, parent);
+        Stretch(root);
+
+        RawImage blur = Rect("Blur", root).gameObject.AddComponent<RawImage>();
+        Stretch(blur.rectTransform);
+        blur.gameObject.AddComponent<BackdropBlur>();
+
+        Image dim = Image("Dim", root, null, Theme.Overlay, true);
         Stretch(dim.rectTransform);
-        dim.gameObject.AddComponent<CanvasGroup>();
-        return dim.gameObject.AddComponent<UIPanel>();
+
+        root.gameObject.AddComponent<CanvasGroup>();
+        return root.gameObject.AddComponent<UIPanel>();
+    }
+
+    /// <summary>
+    /// The round X in a pop-up's top-right corner. Every pop-up the player may leave has one,
+    /// in the same place and size, so it is always found without thinking.
+    /// </summary>
+    public static Button CloseButton(RectTransform card, UnityEngine.Events.UnityAction onClick)
+    {
+        Sprite painted = Theme.Sheet("icon_close");
+        Button b = painted != null
+            ? SpriteButton("Close X", card, painted)
+            : Button("Close X", card, "", ButtonStyle.Light, UISprites.Close, 40f);
+        float size = Theme.CloseButtonSize;
+        Place((RectTransform)b.transform, new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+            Theme.CloseButtonInset, new Vector2(size, size));
+        b.onClick.AddListener(onClick);
+        return b;
     }
 
     /// <summary>A coin icon followed by a number, e.g. the coin counter.</summary>

@@ -28,16 +28,14 @@ public class MenuUI : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float listVeil = 0.35f;
     [SerializeField, Min(0f)] private float splashTime = 1.8f;
     [SerializeField, Min(0f)] private float margin = 32f;
-    [Tooltip("Main menu Quit button: centre height above the bottom, and size.")]
-    [SerializeField] private float quitButtonY = 150f;
-    [SerializeField] private Vector2 quitButtonSize = new Vector2(300f, 96f);
+    [Tooltip("Height of the lowest main menu button (Quit) above the bottom edge.")]
+    [SerializeField] private float menuButtonsBottom = 150f;
     [Tooltip("Height of the shop's category tabs.")]
     [SerializeField, Min(1f)] private float tabHeight = 96f;
 
-    [Header("Daily challenge card (main menu)")]
-    [SerializeField] private float dailyCardY = -690f;
-    [SerializeField] private Vector2 dailyCardSize = new Vector2(860f, 230f);
-    [SerializeField, Min(1f)] private float dailyButtonWidth = 250f;
+    [Header("Daily challenge pop-up")]
+    [SerializeField] private Vector2 dailyPopupSize = new Vector2(820f, 640f);
+    [SerializeField] private Vector2 dailyOpenButtonSize = new Vector2(220f, 88f);
 
     [Header("Level select")]
     [Tooltip("Levels are shown in worlds of this many, each under its own heading.")]
@@ -49,7 +47,10 @@ public class MenuUI : MonoBehaviour
     private GameManager game;
     private readonly Dictionary<MenuScreen, UIPanel> screens = new Dictionary<MenuScreen, UIPanel>();
     private MenuScreen current = MenuScreen.Splash;
+    private UIPanel dailyPopup;
+    private Coroutine waitingToShowDaily;
     private TextMeshProUGUI dailyText;
+    private TextMeshProUGUI dailyMessage;
     private Button dailyButton;
 
     // live parts that change after building
@@ -82,26 +83,26 @@ public class MenuUI : MonoBehaviour
         screens[MenuScreen.Settings] = BuildSettings();
         screens[MenuScreen.Credits] = BuildCredits();
         foreach (UIPanel p in screens.Values) p.HideInstant();
+        dailyPopup = BuildDailyPopup(); // after the screens, so it is drawn on top of them
     }
 
     private void OnEnable()
     {
         GameManager.Instance.CoinsChanged += OnCoinsChanged;
-        if (GameManager.Instance.Daily != null) GameManager.Instance.Daily.Changed += RefreshDaily;
+        if (GameManager.Instance.Daily != null) GameManager.Instance.Daily.Changed += OnDailyChanged;
     }
 
     private void OnDisable()
     {
         if (!GameManager.Exists) return;
         GameManager.Instance.CoinsChanged -= OnCoinsChanged;
-        if (GameManager.Instance.Daily != null) GameManager.Instance.Daily.Changed -= RefreshDaily;
+        if (GameManager.Instance.Daily != null) GameManager.Instance.Daily.Changed -= OnDailyChanged;
     }
 
     private void Start()
     {
         // Online: ask for today's challenge. The card shows "loading" until the answer comes.
         if (game.Daily != null) game.Daily.Fetch();
-        RefreshDaily();
         MenuScreen first = game.RequestedScreen;
         Show(first);
         if (first == MenuScreen.Splash) StartCoroutine(SplashThenMain());
@@ -110,7 +111,9 @@ public class MenuUI : MonoBehaviour
     private void Update()
     {
         // Escape on PC / the Back button on Android goes one screen back.
-        if (BackPressed() && current != MenuScreen.Main && current != MenuScreen.Splash) Show(MenuScreen.Main);
+        if (!BackPressed()) return;
+        if (dailyPopup != null && dailyPopup.IsVisible) dailyPopup.Hide(); // a pop-up closes first
+        else if (current != MenuScreen.Main && current != MenuScreen.Splash) Show(MenuScreen.Main);
     }
 
     private static bool BackPressed()
@@ -141,8 +144,9 @@ public class MenuUI : MonoBehaviour
             sfxSlider.SetValueWithoutNotify(game.SfxVolume);
         }
         RefreshCounters();
-        if (screen == MenuScreen.Main) RefreshDaily();
+        if (screen != MenuScreen.Main && dailyPopup != null && dailyPopup.IsVisible) dailyPopup.Hide();
         screens[screen].Show();
+        if (screen == MenuScreen.Main) MaybeShowDaily();
     }
 
     // =====================================================================
@@ -333,24 +337,23 @@ public class MenuUI : MonoBehaviour
         CoinPill(root, new Vector2(-margin, -margin - 8f));
 
         GameTitle(root, -400f);
-        BuildDailyCard(root);
 
-        // The buttons sit on a frosted cream card in the lower half, over the grass.
-        (RectTransform card, RectTransform face) = UIFactory.Card("Menu Card", root,
-            new Color(theme.Panel.r, theme.Panel.g, theme.Panel.b, 0.82f), new Color(theme.PanelShade.r, theme.PanelShade.g, theme.PanelShade.b, 0.82f));
-        UIFactory.Place(card, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 260f), new Vector2(760f, 590f));
-        // Painted buttons have their own frames, so they stand on the picture without the card;
-        // the card stays only as the backing for the plain code-drawn buttons.
-        if (theme.Sheet("btn_play") != null)
-            foreach (Image img in card.GetComponentsInChildren<Image>()) img.enabled = false;
-        MainButton(face, "Play", "btn_play", ButtonStyle.Primary, UISprites.Play, -60f, 160f, () => Show(MenuScreen.LevelSelect));
-        MainButton(face, "Shop", "btn_shop", ButtonStyle.Gold, UISprites.Bag, -250f, 130f, () => Show(MenuScreen.Shop));
-        MainButton(face, "Settings", "btn_settings", ButtonStyle.Light, UISprites.Gear, -410f, 130f, () => Show(MenuScreen.Settings));
+        // "Daily" pill under the coins: opens the daily challenge pop-up again after it was closed.
+        Button daily = UIFactory.Button("Daily", root, "Daily", ButtonStyle.Secondary, UISprites.Sparkle, theme.SmallSize + 2f);
+        UIFactory.Place((RectTransform)daily.transform, new Vector2(1f, 1f), new Vector2(1f, 1f),
+            new Vector2(-margin, -margin - 8f - 88f - 24f), dailyOpenButtonSize);
+        daily.onClick.AddListener(OpenDaily);
 
-        // Quit: smaller than the three main buttons, so it isn't pressed by mistake.
+        // The four main buttons: one size for all (theme.MenuButtonSize), stacked from the
+        // bottom with the same gap.
+        float step = theme.MenuButtonSize.y + theme.MenuButtonGap;
+        float y = menuButtonsBottom;
         Button quit = UIFactory.Button("Quit", root, "Quit", ButtonStyle.Light, UISprites.Close, theme.BodySize);
-        UIFactory.Place((RectTransform)quit.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, quitButtonY), quitButtonSize);
+        UIFactory.Place((RectTransform)quit.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, y), theme.MenuButtonSize);
         quit.onClick.AddListener(game.QuitGame);
+        MainButton(root, "Settings", "btn_settings", ButtonStyle.Light, UISprites.Gear, y += step, () => Show(MenuScreen.Settings));
+        MainButton(root, "Shop", "btn_shop", ButtonStyle.Gold, UISprites.Bag, y += step, () => Show(MenuScreen.Shop));
+        MainButton(root, "Play", "btn_play", ButtonStyle.Primary, UISprites.Play, y += step, () => Show(MenuScreen.LevelSelect));
 
         TextMeshProUGUI credit = UIFactory.Text("Credit", root, "Made by Aliya Shahid", theme.SmallSize, theme.Ink, TextAlignmentOptions.Center, true);
         UIFactory.Place(credit.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 50f), new Vector2(800f, 50f));
@@ -360,44 +363,100 @@ public class MenuUI : MonoBehaviour
 
     // ---------- daily challenge (online feature) ----------
 
-    private void BuildDailyCard(RectTransform root)
+    /// <summary>
+    /// The daily challenge pop-up: centred on the screen, over the shared blurred, dimmed
+    /// backdrop, with the X in the top-right corner like every other pop-up.
+    /// </summary>
+    private UIPanel BuildDailyPopup()
     {
-        (RectTransform card, RectTransform face) = UIFactory.PanelCard("Daily Challenge", root);
-        UIFactory.Place(card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, dailyCardY), dailyCardSize);
+        UIPanel overlay = UIFactory.Overlay("Daily Challenge", transform);
+        (RectTransform card, RectTransform face) = UIFactory.PanelCard("Card", overlay.transform);
+        UIFactory.Place(card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, dailyPopupSize);
+        overlay.SetContent(card);
 
-        dailyText = UIFactory.Text("Text", face, "", theme.SmallSize, theme.Ink, TextAlignmentOptions.MidlineLeft, false);
-        UIFactory.Stretch(dailyText.rectTransform, 26f);
-        dailyText.rectTransform.offsetMax = new Vector2(-(dailyButtonWidth + 50f), -20f); // room for the button
+        Image sparkle = UIFactory.Icon("Sparkle", face, UISprites.Sparkle, theme.Gold, 110f);
+        UIFactory.Place(sparkle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -90f), sparkle.rectTransform.sizeDelta);
 
-        dailyButton = UIFactory.Button("Daily Button", face, "Play", ButtonStyle.Secondary, UISprites.Play, theme.BodySize);
-        UIFactory.Place((RectTransform)dailyButton.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-            new Vector2(-26f, 0f), new Vector2(dailyButtonWidth, 104f));
+        TextMeshProUGUI title = UIFactory.Text("Title", face, "Daily Challenge", theme.HeadingSize, theme.Ink, TextAlignmentOptions.Center, true);
+        UIFactory.Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -160f), new Vector2(700f, 64f));
+
+        dailyMessage = UIFactory.Text("Message", face, "", theme.SmallSize, theme.InkSoft, TextAlignmentOptions.Center, false);
+        UIFactory.Place(dailyMessage.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -228f), new Vector2(700f, 44f));
+
+        dailyText = UIFactory.Text("Text", face, "", theme.BodySize, theme.Ink, TextAlignmentOptions.Center, false);
+        UIFactory.Place(dailyText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -286f), new Vector2(720f, 150f));
+
+        dailyButton = UIFactory.Button("Daily Button", face, "Play", ButtonStyle.Secondary, UISprites.Play);
+        UIFactory.Place((RectTransform)dailyButton.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0f, 50f), new Vector2(420f, theme.ButtonHeight));
         dailyButton.onClick.AddListener(OnDailyButton);
+
+        UIFactory.CloseButton(card, overlay.Hide);
+        overlay.HideInstant();
+        return overlay;
     }
 
-    /// <summary>Redraws the card for the challenge's current status (called by Daily.Changed).</summary>
+    /// <summary>The "Daily" button: always opens the pop-up, whatever its state.</summary>
+    private void OpenDaily()
+    {
+        if (game.Daily != null) game.Daily.PopupSeen = true;
+        RefreshDaily();
+        dailyPopup.Show();
+    }
+
+    /// <summary>
+    /// Opens the pop-up by itself once per session, when the main menu is on screen and
+    /// there is something to say (today's challenge, or "you are offline").
+    /// </summary>
+    private void MaybeShowDaily()
+    {
+        DailyChallenge daily = game.Daily;
+        if (daily == null || daily.PopupSeen || current != MenuScreen.Main || dailyPopup.IsVisible) return;
+        bool worthShowing = daily.Status == DailyStatus.Offline ||
+                            (daily.Status == DailyStatus.Ready && !game.DailyDoneToday);
+        if (worthShowing && waitingToShowDaily == null) waitingToShowDaily = StartCoroutine(ShowDailyAfterFade());
+    }
+
+    /// <summary>
+    /// Waits for the main menu to finish fading in before opening the pop-up. The blur takes
+    /// its picture on the pop-up's first frame; too early, and the menu would be missing from it.
+    /// </summary>
+    private IEnumerator ShowDailyAfterFade()
+    {
+        yield return new WaitForSecondsRealtime(theme.PanelTime * 1.5f);
+        waitingToShowDaily = null;
+        if (current == MenuScreen.Main && !game.Daily.PopupSeen && !dailyPopup.IsVisible) OpenDaily();
+    }
+
+    private void OnDailyChanged()
+    {
+        RefreshDaily();
+        MaybeShowDaily(); // the answer may arrive after the menu opened
+    }
+
+    /// <summary>Redraws the pop-up for the challenge's current status.</summary>
     private void RefreshDaily()
     {
         if (dailyText == null) return;
         DailyChallenge daily = game.Daily;
-        const string title = "<b>Daily Challenge</b>\n";
+        dailyMessage.text = daily != null && daily.Status == DailyStatus.Ready ? daily.Message : "";
 
         if (daily == null || daily.Status == DailyStatus.NotStarted || daily.Status == DailyStatus.Loading)
         {
-            dailyText.text = title + "Asking the Pixie Post...";
+            dailyText.text = "Asking the Pixie Post...";
             UIFactory.SetLabel(dailyButton, "...");
             UIFactory.SetInteractable(dailyButton, false);
         }
         else if (daily.Status == DailyStatus.Offline)
         {
             // Friendly offline message: nothing else in the game needs the internet.
-            dailyText.text = title + "<size=85%>Can't reach the Pixie Post. Check your internet. Everything else works offline!</size>";
+            dailyText.text = "Can't reach the Pixie Post.\n<size=80%>Check your internet. Everything else works offline!</size>";
             UIFactory.SetLabel(dailyButton, "Retry");
             UIFactory.SetInteractable(dailyButton, true);
         }
         else if (game.DailyDoneToday)
         {
-            dailyText.text = title + "Done for today! Come back tomorrow.";
+            dailyText.text = "Done for today!\n<size=80%>Come back tomorrow for a new one.</size>";
             UIFactory.SetLabel(dailyButton, "Done");
             UIFactory.SetInteractable(dailyButton, false);
         }
@@ -406,8 +465,8 @@ public class MenuUI : MonoBehaviour
             int index = game.DailyLevel;
             PuzzleLevel level = game.GetLevel(index);
             string name = level != null ? level.LevelName : "";
-            dailyText.text = $"{title}Level {index + 1}: {name}\n" +
-                             $"<size=85%>Win with {daily.MinStars}+ stars: <b>+{daily.BonusCoins} coins</b></size>";
+            dailyText.text = $"Level {index + 1}: <b>{name}</b>\n" +
+                             $"<size=80%>Win with {daily.MinStars}+ stars for <b>+{daily.BonusCoins} coins</b></size>";
             UIFactory.SetLabel(dailyButton, "Play");
             UIFactory.SetInteractable(dailyButton, true);
         }
@@ -421,16 +480,16 @@ public class MenuUI : MonoBehaviour
         else if (daily.Status == DailyStatus.Ready && !game.DailyDoneToday) game.PlayLevel(game.DailyLevel);
     }
 
-    private void MainButton(RectTransform parent, string label, string sheetName, ButtonStyle style, Sprite icon, float top, float height, UnityEngine.Events.UnityAction onClick)
+    private void MainButton(RectTransform parent, string label, string sheetName, ButtonStyle style, Sprite icon, float y, UnityEngine.Events.UnityAction onClick)
     {
         // The painted button from the UI sheet when there is one, else a code-drawn kit button.
         Sprite painted = theme.Sheet(sheetName);
         Button b = painted != null
             ? UIFactory.SpriteButton(label, parent, painted)
-            : UIFactory.Button(label, parent, label, style, icon, height > 140f ? theme.TitleSize * 0.85f : theme.HeadingSize);
-        // A painted button keeps its own shape: all three get the same width, their own height.
-        Vector2 size = painted != null ? new Vector2(560f, 560f * painted.rect.height / painted.rect.width) : new Vector2(600f, height);
-        UIFactory.Place((RectTransform)b.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, top), size);
+            : UIFactory.Button(label, parent, label, style, icon, theme.BodySize);
+        // Fill the box exactly (no aspect fitting), so all four buttons are the same size.
+        if (painted != null) b.GetComponent<Image>().preserveAspect = false;
+        UIFactory.Place((RectTransform)b.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, y), theme.MenuButtonSize);
         b.onClick.AddListener(onClick);
     }
 
@@ -867,6 +926,7 @@ public class MenuUI : MonoBehaviour
         Button no = UIFactory.Button("Keep", face, "Keep", ButtonStyle.Secondary, UISprites.Close, theme.BodySize);
         UIFactory.Place((RectTransform)no.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 50f), new Vector2(330f, 116f));
         no.onClick.AddListener(overlay.Hide);
+        UIFactory.CloseButton(card, overlay.Hide); // same X as every pop-up
         Button yes = UIFactory.Button("Reset", face, "Reset", ButtonStyle.Primary, UISprites.Check, theme.BodySize);
         UIFactory.Place((RectTransform)yes.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(190f, 50f), new Vector2(330f, 116f));
         yes.onClick.AddListener(() =>

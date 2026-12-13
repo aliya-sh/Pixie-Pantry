@@ -52,6 +52,7 @@ public class MockAdPanel : MonoBehaviour
         Button close = UIFactory.Button("Close", face, "Close (no reward)", ButtonStyle.Light, UISprites.Close, theme.SmallSize + 4f);
         UIFactory.Place((RectTransform)close.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 60f), new Vector2(520f, 110f));
         close.onClick.AddListener(ad.Skip);
+        UIFactory.CloseButton(card, ad.Skip); // the same X as every other pop-up
 
         overlay.HideInstant();
         return ad;
