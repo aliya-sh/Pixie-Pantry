@@ -36,6 +36,10 @@ MonoBehaviour:
   shadeDepth: 10
   shadowOffset: {x: 0, y: -12}
   buttonHeight: 120
+  menuButtonSize: {x: 300, y: 96}
+  menuButtonGap: 30
+  closeButtonSize: 96
+  closeButtonInset: {x: -34, y: -34}
   titleSize: 66
   headingSize: 46
   bodySize: 36
@@ -123,3 +127,4 @@ MonoBehaviour:
   - {fileID: 2081115448, guid: 6f09b34df2e48dc4b92b7d161c0e5a7f, type: 3}
   - {fileID: 277385235, guid: 6f09b34df2e48dc4b92b7d161c0e5a7f, type: 3}
   - {fileID: 21300000, guid: 38b45cc2eb0672d42a6b8ec865dc52fc, type: 3}
+  - {fileID: 21300000, guid: 9a0f25c78ee3e0d46a47218a1c52472d, type: 3}

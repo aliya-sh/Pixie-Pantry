@@ -348,9 +348,7 @@ public class MenuUI : MonoBehaviour
         // bottom with the same gap.
         float step = theme.MenuButtonSize.y + theme.MenuButtonGap;
         float y = menuButtonsBottom;
-        Button quit = UIFactory.Button("Quit", root, "Quit", ButtonStyle.Light, UISprites.Close, theme.BodySize);
-        UIFactory.Place((RectTransform)quit.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, y), theme.MenuButtonSize);
-        quit.onClick.AddListener(game.QuitGame);
+        MainButton(root, "Quit", "btn_quit", ButtonStyle.Light, UISprites.Close, y, game.QuitGame);
         MainButton(root, "Settings", "btn_settings", ButtonStyle.Light, UISprites.Gear, y += step, () => Show(MenuScreen.Settings));
         MainButton(root, "Shop", "btn_shop", ButtonStyle.Gold, UISprites.Bag, y += step, () => Show(MenuScreen.Shop));
         MainButton(root, "Play", "btn_play", ButtonStyle.Primary, UISprites.Play, y += step, () => Show(MenuScreen.LevelSelect));

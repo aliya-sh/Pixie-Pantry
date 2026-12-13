@@ -42,7 +42,7 @@ public class UITheme : ScriptableObject
     [SerializeField] private Vector2 shadowOffset = new Vector2(0f, -12f);
     [SerializeField, Min(1f)] private float buttonHeight = 120f;
     [Tooltip("Size of every main menu button (Play, Shop, Settings, Quit): one size for all.")]
-    [SerializeField] private Vector2 menuButtonSize = new Vector2(300f, 96f);
+    [SerializeField] private Vector2 menuButtonSize = new Vector2(340f, 100f); // about the painted buttons' own shape (3.4 : 1), so none looks squashed
     [Tooltip("Space between the stacked main menu buttons.")]
     [SerializeField, Min(0f)] private float menuButtonGap = 30f;
     [Tooltip("The round X that closes a pop-up.")]

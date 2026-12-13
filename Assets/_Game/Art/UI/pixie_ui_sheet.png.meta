@@ -161,10 +161,10 @@ TextureImporter:
       name: btn_play
       rect:
         serializedVersion: 2
-        x: 479
+        x: 481
         y: 901
-        width: 313
-        height: 95
+        width: 301
+        height: 93
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -183,9 +183,9 @@ TextureImporter:
       name: btn_shop
       rect:
         serializedVersion: 2
-        x: 479
+        x: 497
         y: 815
-        width: 313
+        width: 293
         height: 86
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
@@ -205,10 +205,10 @@ TextureImporter:
       name: btn_settings
       rect:
         serializedVersion: 2
-        x: 479
-        y: 735
-        width: 313
-        height: 80
+        x: 504
+        y: 737
+        width: 273
+        height: 78
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
