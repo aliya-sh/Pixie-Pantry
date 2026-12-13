@@ -38,6 +38,11 @@ MonoBehaviour:
   buttonHeight: 120
   menuButtonSize: {x: 300, y: 96}
   menuButtonGap: 30
+  plankInset: 34
+  playPlank: {r: 0.93, g: 0.44, b: 0.45, a: 1}
+  shopPlank: {r: 0.97, g: 0.73, b: 0.26, a: 1}
+  settingsPlank: {r: 0.98, g: 0.81, b: 0.61, a: 1}
+  quitPlank: {r: 0.98, g: 0.81, b: 0.61, a: 1}
   closeButtonSize: 96
   closeButtonInset: {x: -34, y: -34}
   titleSize: 66
@@ -127,4 +132,4 @@ MonoBehaviour:
   - {fileID: 2081115448, guid: 6f09b34df2e48dc4b92b7d161c0e5a7f, type: 3}
   - {fileID: 277385235, guid: 6f09b34df2e48dc4b92b7d161c0e5a7f, type: 3}
   - {fileID: 21300000, guid: 38b45cc2eb0672d42a6b8ec865dc52fc, type: 3}
-  - {fileID: 21300000, guid: 9a0f25c78ee3e0d46a47218a1c52472d, type: 3}
+  - {fileID: 21300000, guid: 4a2734b219723cf449790d1f0340a39f, type: 3}

@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: 9a0f25c78ee3e0d46a47218a1c52472d
+guid: 4a2734b219723cf449790d1f0340a39f
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: 916577628950400133
-    second: btn_quit_0
+      213: -2169807912725568085
+    second: btn_plank_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -139,7 +139,7 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: btn_quit_0
+      name: btn_plank_0
       rect:
         serializedVersion: 2
         x: 0
@@ -154,8 +154,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 58c88ae4f7658bc00800000000000000
-      internalID: 916577628950400133
+      spriteID: ba52923133b43e1e0800000000000000
+      internalID: -2169807912725568085
       vertices: []
       indices: 
       edges: []

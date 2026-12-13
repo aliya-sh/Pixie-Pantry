@@ -203,17 +203,26 @@ public static class UIFactory
         button.colors = colors;
         root.gameObject.AddComponent<ButtonFeel>();
 
-        float size = textSize > 0f ? textSize : Theme.ButtonTextSize;
+        AddIconAndLabel(faceRect, label, icon, text, textSize > 0f ? textSize : Theme.ButtonTextSize);
+        return button;
+    }
+
+    /// <summary>
+    /// Icon on the left and label in the game font, laid out the same way on every button,
+    /// so buttons of the same size line up exactly.
+    /// </summary>
+    private static void AddIconAndLabel(RectTransform faceRect, string label, Sprite icon, Color color, float size)
+    {
         bool hasLabel = !string.IsNullOrEmpty(label);
         if (icon != null)
         {
-            Image ic = Icon("Icon", faceRect, icon, text, size * 1.25f);
+            Image ic = Icon("Icon", faceRect, icon, color, size * 1.25f);
             Place(ic.rectTransform, new Vector2(hasLabel ? 0f : 0.5f, 0.5f), new Vector2(hasLabel ? 0f : 0.5f, 0.5f),
                 hasLabel ? new Vector2(size * 0.7f, 0f) : Vector2.zero, ic.rectTransform.sizeDelta);
         }
         if (hasLabel)
         {
-            TextMeshProUGUI t = Text("Label", faceRect, label, size, text, TextAlignmentOptions.Center, true);
+            TextMeshProUGUI t = Text("Label", faceRect, label, size, color, TextAlignmentOptions.Center, true);
             Stretch(t.rectTransform);
             if (icon != null) t.rectTransform.offsetMin = new Vector2(size * 1.7f, 0f);
             t.textWrappingMode = TextWrappingModes.NoWrap;
@@ -221,6 +230,50 @@ public static class UIFactory
             t.fontSizeMin = size * 0.6f;
             t.fontSizeMax = size;
         }
+    }
+
+    /// <summary>
+    /// A painted wooden plank (Art/UI/btn_plank.png, one shape for every menu button) tinted to
+    /// 'tint', with the icon and label drawn live in the game font. All planks share the shape,
+    /// so they line up exactly; only the colour and words change.
+    /// </summary>
+    public static Button PlankButton(string name, Transform parent, Sprite plank, Color tint,
+        string label, Sprite icon, Color textColor, float textSize)
+    {
+        Image img = Image(name, parent, plank, tint, true);
+        img.preserveAspect = false; // fills the shared box exactly
+        img.gameObject.AddComponent<CanvasGroup>();
+        var button = img.gameObject.AddComponent<Button>();
+        button.targetGraphic = img;
+        ColorBlock colors = button.colors;
+        colors.pressedColor = new Color(0.9f, 0.9f, 0.9f);
+        colors.fadeDuration = 0.05f;
+        button.colors = colors;
+        img.gameObject.AddComponent<ButtonFeel>();
+
+        // Icon and word sit side by side as one group, centred on the plank, like the painted
+        // sheet buttons. A HorizontalLayoutGroup measures the word, so long and short labels
+        // both stay centred and never touch the icon.
+        RectTransform group = Rect("Content", img.transform);
+        Stretch(group);
+        group.offsetMin = new Vector2(Theme.PlankInset, 0f);
+        group.offsetMax = new Vector2(-Theme.PlankInset, -4f); // a touch up: the plank's lower edge is its shadow
+        var row = group.gameObject.AddComponent<HorizontalLayoutGroup>();
+        row.childAlignment = TextAnchor.MiddleCenter;
+        row.spacing = textSize * 0.35f;
+        row.childControlWidth = true;
+        row.childControlHeight = true;
+        row.childForceExpandWidth = false;
+        row.childForceExpandHeight = false;
+
+        if (icon != null)
+        {
+            Image ic = Icon("Icon", group, icon, textColor, textSize * 1.35f);
+            var fit = ic.gameObject.AddComponent<LayoutElement>();
+            fit.preferredWidth = fit.preferredHeight = textSize * 1.35f;
+        }
+        TextMeshProUGUI t = Text("Label", group, label, textSize, textColor, TextAlignmentOptions.Center, true);
+        t.textWrappingMode = TextWrappingModes.NoWrap;
         return button;
     }
 

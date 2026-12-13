@@ -45,6 +45,13 @@ public class UITheme : ScriptableObject
     [SerializeField] private Vector2 menuButtonSize = new Vector2(340f, 100f); // about the painted buttons' own shape (3.4 : 1), so none looks squashed
     [Tooltip("Space between the stacked main menu buttons.")]
     [SerializeField, Min(0f)] private float menuButtonGap = 30f;
+    [Tooltip("Space kept free inside each end of a plank button, so the icon and words stay off the rounded ends.")]
+    [SerializeField, Min(0f)] private float plankInset = 34f;
+    [Tooltip("Plank colours of the main menu buttons (the plank picture is white, so this is its colour).")]
+    [SerializeField] private Color playPlank = new Color(0.93f, 0.44f, 0.45f);
+    [SerializeField] private Color shopPlank = new Color(0.97f, 0.73f, 0.26f);
+    [SerializeField] private Color settingsPlank = new Color(0.98f, 0.81f, 0.61f);
+    [SerializeField] private Color quitPlank = new Color(0.98f, 0.81f, 0.61f);
     [Tooltip("The round X that closes a pop-up.")]
     [SerializeField, Min(1f)] private float closeButtonSize = 96f;
     [Tooltip("Where the X's centre sits, measured from the card's top-right corner.")]
@@ -88,6 +95,11 @@ public class UITheme : ScriptableObject
     public float ButtonHeight => buttonHeight;
     public Vector2 MenuButtonSize => menuButtonSize;
     public float MenuButtonGap => menuButtonGap;
+    public float PlankInset => plankInset;
+    public Color PlayPlank => playPlank;
+    public Color ShopPlank => shopPlank;
+    public Color SettingsPlank => settingsPlank;
+    public Color QuitPlank => quitPlank;
     public float CloseButtonSize => closeButtonSize;
     public Vector2 CloseButtonInset => closeButtonInset;
     public float TitleSize => titleSize;

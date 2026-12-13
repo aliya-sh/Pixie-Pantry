@@ -18,9 +18,9 @@ public static class PixieUISheetImporter
     // can't be cut out whole. This repaired copy (top edge rebuilt, made with
     // Docs/tools/fix_ribbon.py) is added to the theme as if it were one more slice.
     public const string RibbonPath = "Assets/_Game/Art/UI/ribbon_level_complete.png";
-    // The sheet has no Quit button, so one was painted from the Settings plank (same wood,
-    // the same Fredoka lettering) and is added to the theme like the ribbon.
-    public const string QuitPath = "Assets/_Game/Art/UI/btn_quit.png";
+    // One blank wooden plank (the Settings plank with its words removed, made white so it can
+    // be tinted). Every main menu button uses it, so they all have the same shape and size.
+    public const string PlankPath = "Assets/_Game/Art/UI/btn_plank.png";
 
     /// <summary>
     /// One slice: its name, its box in pixels measured from the TOP-LEFT of the picture
@@ -193,8 +193,8 @@ public static class PixieUISheetImporter
         var sprites = AssetDatabase.LoadAllAssetsAtPath(SheetPath).OfType<Sprite>().ToList();
         Sprite ribbon = ImportSingleSprite(RibbonPath);
         if (ribbon != null) sprites.Add(ribbon);
-        Sprite quit = ImportSingleSprite(QuitPath);
-        if (quit != null) sprites.Add(quit);
+        Sprite plank = ImportSingleSprite(PlankPath);
+        if (plank != null) sprites.Add(plank);
         return sprites.ToArray();
     }
 

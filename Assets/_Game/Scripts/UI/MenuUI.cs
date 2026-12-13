@@ -348,10 +348,10 @@ public class MenuUI : MonoBehaviour
         // bottom with the same gap.
         float step = theme.MenuButtonSize.y + theme.MenuButtonGap;
         float y = menuButtonsBottom;
-        MainButton(root, "Quit", "btn_quit", ButtonStyle.Light, UISprites.Close, y, game.QuitGame);
-        MainButton(root, "Settings", "btn_settings", ButtonStyle.Light, UISprites.Gear, y += step, () => Show(MenuScreen.Settings));
-        MainButton(root, "Shop", "btn_shop", ButtonStyle.Gold, UISprites.Bag, y += step, () => Show(MenuScreen.Shop));
-        MainButton(root, "Play", "btn_play", ButtonStyle.Primary, UISprites.Play, y += step, () => Show(MenuScreen.LevelSelect));
+        MainButton(root, "Quit", theme.QuitPlank, ButtonStyle.Light, UISprites.Close, y, game.QuitGame);
+        MainButton(root, "Settings", theme.SettingsPlank, ButtonStyle.Light, UISprites.Gear, y += step, () => Show(MenuScreen.Settings));
+        MainButton(root, "Shop", theme.ShopPlank, ButtonStyle.Gold, UISprites.Bag, y += step, () => Show(MenuScreen.Shop));
+        MainButton(root, "Play", theme.PlayPlank, ButtonStyle.Primary, UISprites.Play, y += step, () => Show(MenuScreen.LevelSelect));
 
         TextMeshProUGUI credit = UIFactory.Text("Credit", root, "Made by Aliya Shahid", theme.SmallSize, theme.Ink, TextAlignmentOptions.Center, true);
         UIFactory.Place(credit.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 50f), new Vector2(800f, 50f));
@@ -478,15 +478,16 @@ public class MenuUI : MonoBehaviour
         else if (daily.Status == DailyStatus.Ready && !game.DailyDoneToday) game.PlayLevel(game.DailyLevel);
     }
 
-    private void MainButton(RectTransform parent, string label, string sheetName, ButtonStyle style, Sprite icon, float y, UnityEngine.Events.UnityAction onClick)
+    private void MainButton(RectTransform parent, string label, Color plankColor, ButtonStyle style, Sprite icon, float y, UnityEngine.Events.UnityAction onClick)
     {
-        // The painted button from the UI sheet when there is one, else a code-drawn kit button.
-        Sprite painted = theme.Sheet(sheetName);
-        Button b = painted != null
-            ? UIFactory.SpriteButton(label, parent, painted)
+        // Every main button is the same painted plank in the same box, with the icon and
+        // words in the game font, so they line up exactly. Without the plank picture, the
+        // code-drawn kit button is used instead.
+        Sprite plank = theme.Sheet("btn_plank");
+        Color ink = style == ButtonStyle.Primary ? theme.InkOnColor : theme.Ink;
+        Button b = plank != null
+            ? UIFactory.PlankButton(label, parent, plank, plankColor, label, icon, ink, theme.BodySize + 4f)
             : UIFactory.Button(label, parent, label, style, icon, theme.BodySize);
-        // Fill the box exactly (no aspect fitting), so all four buttons are the same size.
-        if (painted != null) b.GetComponent<Image>().preserveAspect = false;
         UIFactory.Place((RectTransform)b.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, y), theme.MenuButtonSize);
         b.onClick.AddListener(onClick);
     }
