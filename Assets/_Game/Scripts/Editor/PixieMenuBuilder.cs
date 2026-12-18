@@ -39,13 +39,8 @@ public static class PixieMenuBuilder
 
         var canvasGo = new GameObject("Canvas", typeof(RectTransform));
         Canvas canvas = canvasGo.AddComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        CanvasScaler scaler = canvasGo.AddComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1080f, 1920f);
-        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-        scaler.matchWidthOrHeight = 0.5f;
-        canvasGo.AddComponent<GraphicRaycaster>();
+        // Screen Space - Overlay, 1080 × 1920, Expand: the same setup as every canvas (UIFactory).
+        UIFactory.ConfigureCanvas(canvas, UIFactory.HudOrder);
         MenuUI menu = canvasGo.AddComponent<MenuUI>();
 
         var so = new SerializedObject(menu);

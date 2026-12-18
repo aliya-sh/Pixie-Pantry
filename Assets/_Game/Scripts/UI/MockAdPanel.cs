@@ -24,7 +24,7 @@ public class MockAdPanel : MonoBehaviour
     public static MockAdPanel Create(Transform canvas)
     {
         UITheme theme = UITheme.Active;
-        UIPanel overlay = UIFactory.Overlay("Mock Ad", canvas);
+        UIPanel overlay = UIFactory.Overlay("Mock Ad", canvas, UIFactory.AdOrder); // over the result pop-up
         MockAdPanel ad = overlay.gameObject.AddComponent<MockAdPanel>();
         ad.panel = overlay;
 

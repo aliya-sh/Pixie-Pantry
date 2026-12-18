@@ -10,6 +10,11 @@ using UnityEngine;
 /// for a portrait 1080 × 1920 game and builds into the Builds folder (ignored by git).
 /// iOS on a Windows PC: Unity makes an Xcode project. Turning that into an app needs a Mac
 /// with Xcode (Apple only allows that), so the iOS build is the project to open there.
+///
+/// Every build first SWITCHES the Editor to its platform. Building Android while the Editor
+/// was on Windows made URP strip the shaders with the Windows quality level's URP asset
+/// (PC_RPAsset), which removed every variant of the Lit shader's ForwardLit pass: all 3D
+/// models were invisible on the phone. PixieShaderCheck now stops such a build.
 /// </summary>
 public static class PixieBuildTools
 {
@@ -36,7 +41,14 @@ public static class PixieBuildTools
     [MenuItem("Pixie Pantry/Build/Android (.apk)")]
     public static void BuildAndroid() => BuildAndroid(true);
 
-    private static bool BuildAndroid(bool reveal)
+    /// <summary>
+    /// A Development Build: the phone then sends Unity's errors and Debug.Log lines to
+    /// "adb logcat -s Unity", which is how to see what goes wrong on a device.
+    /// </summary>
+    [MenuItem("Pixie Pantry/Build/Android Development (.apk, for adb logcat)")]
+    public static void BuildAndroidDevelopment() => BuildAndroid(true, true);
+
+    private static bool BuildAndroid(bool reveal, bool development = false)
     {
         if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Android, BuildTarget.Android))
         {
@@ -49,7 +61,8 @@ public static class PixieBuildTools
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, AndroidId);
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel25;
         EditorUserBuildSettings.buildAppBundle = false; // an .apk that installs directly
-        return Build(BuildTarget.Android, "Builds/Android/PixiePantry.apk", reveal);
+        return Build(BuildTarget.Android, development ? "Builds/Android/PixiePantry-dev.apk" : "Builds/Android/PixiePantry.apk",
+            reveal, development ? BuildOptions.Development : BuildOptions.None);
     }
 
     [MenuItem("Pixie Pantry/Build/iOS (Xcode project)")]
@@ -88,10 +101,22 @@ public static class PixieBuildTools
         PlayerSettings.productName = ProductName;
         PlayerSettings.companyName = Company;
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
+        PixieIconSetup.Apply(); // never ship the Unity cube
     }
 
-    private static bool Build(BuildTarget target, string path, bool reveal)
+    private static bool Build(BuildTarget target, string path, bool reveal, BuildOptions options = BuildOptions.None)
     {
+        // Switch platform FIRST, so URP strips shaders with this platform's quality levels
+        // and URP assets (see the class comment). Switching re-imports some assets the first
+        // time, which can take a few minutes.
+        BuildTargetGroup group = BuildPipeline.GetBuildTargetGroup(target);
+        if (EditorUserBuildSettings.activeBuildTarget != target &&
+            !EditorUserBuildSettings.SwitchActiveBuildTarget(group, target))
+        {
+            Debug.LogError($"Pixie Pantry: could not switch the Editor to {target}; build cancelled.");
+            return false;
+        }
+
         // A scene deleted from the project can stay listed in Build Settings, and BuildPlayer
         // then fails on its path. Drop such entries from the list before building.
         EditorBuildSettingsScene[] existing = EditorBuildSettings.scenes.Where(s => File.Exists(s.path)).ToArray();
@@ -108,7 +133,7 @@ public static class PixieBuildTools
         }
         // iOS builds into a folder (the Xcode project); the others into a file inside one.
         Directory.CreateDirectory(target == BuildTarget.iOS ? path : Path.GetDirectoryName(path));
-        BuildReport report = BuildPipeline.BuildPlayer(scenes, path, target, BuildOptions.None);
+        BuildReport report = BuildPipeline.BuildPlayer(scenes, path, target, options);
         if (report.summary.result == BuildResult.Succeeded)
         {
             // report.summary.totalSize also counts files that are never shipped (the IL2CPP backup

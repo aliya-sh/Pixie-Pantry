@@ -12,7 +12,9 @@ using UnityEngine.InputSystem;
 ///   Splash → Main Menu → Level Select → (game)      Main Menu → Shop / Settings
 /// Each screen is a UIPanel; Show(screen) hides the current one and pops in the next.
 /// It reads and changes progress only through the GameManager (coins, stars, upgrades,
-/// unlocked levels, volumes), which saves every change at once.
+/// unlocked levels, settings), which saves every change at once.
+/// Each screen's background fills the whole screen; its content sits in a SafeArea, so
+/// notches, punch holes and the gesture bar never cover a button.
 /// </summary>
 public class MenuUI : MonoBehaviour
 {
@@ -32,6 +34,15 @@ public class MenuUI : MonoBehaviour
     [SerializeField] private float menuButtonsBottom = 150f;
     [Tooltip("Height of the shop's category tabs.")]
     [SerializeField, Min(1f)] private float tabHeight = 96f;
+    [Tooltip("Size of the picture on each shop card.")]
+    [SerializeField, Min(1f)] private float shopPictureSize = 130f;
+    [Tooltip("Width of the price column (level pips + buy button) on each shop card.")]
+    [SerializeField, Min(1f)] private float shopPriceWidth = 230f;
+
+    [Header("Settings screen")]
+    [Tooltip("The settings card is at most this wide (narrower screens: as wide as fits).")]
+    [SerializeField, Min(1f)] private float settingsCardWidth = 920f;
+    [SerializeField, Min(1f)] private float settingsRowHeight = 96f;
 
     [Header("Daily challenge pop-up")]
     [SerializeField] private Vector2 dailyPopupSize = new Vector2(820f, 640f);
@@ -61,9 +72,13 @@ public class MenuUI : MonoBehaviour
     private const string AllCategory = "All";
     private static readonly string[] ShopCategories = { AllCategory, "Kitchen", "Magic", "Coins" };
     private Slider musicSlider, sfxSlider;
+    private Button musicMute, sfxMute;
+    private UISwitch vibrationSwitch, tipsSwitch;
+    private readonly List<Button> qualityButtons = new List<Button>();
+    private readonly List<Button> fpsButtons = new List<Button>();
+    private GameObject qualityRow;
+    private ScrollRect settingsScroll;
     private UIPanel confirmReset;
-
-    private float FullWidth => 1080f - 2f * margin;
     // Worlds are defined in the LevelDatabase; the Inspector value is only a fallback.
     private int LevelsPerWorld => game.Config.Levels != null ? game.Config.Levels.LevelsPerWorld : levelsPerWorld;
 
@@ -72,6 +87,7 @@ public class MenuUI : MonoBehaviour
         theme = UITheme.Active;
         game = GameManager.Instance;
         game.SetState(GameState.Menu);
+        UIFactory.ConfigureCanvas(GetComponentInParent<Canvas>(), UIFactory.HudOrder);
 
         // A plain lilac base, in case a background picture is missing.
         Image baseColor = UIFactory.Image("Base", transform, null, Color.Lerp(theme.Purple, Color.white, 0.72f), false);
@@ -89,6 +105,8 @@ public class MenuUI : MonoBehaviour
     private void OnEnable()
     {
         GameManager.Instance.CoinsChanged += OnCoinsChanged;
+        GameManager.Instance.SettingsChanged += RefreshSettings;
+        GameManager.Instance.VolumesChanged += RefreshSettings;
         if (GameManager.Instance.Daily != null) GameManager.Instance.Daily.Changed += OnDailyChanged;
     }
 
@@ -96,6 +114,8 @@ public class MenuUI : MonoBehaviour
     {
         if (!GameManager.Exists) return;
         GameManager.Instance.CoinsChanged -= OnCoinsChanged;
+        GameManager.Instance.SettingsChanged -= RefreshSettings;
+        GameManager.Instance.VolumesChanged -= RefreshSettings;
         if (GameManager.Instance.Daily != null) GameManager.Instance.Daily.Changed -= OnDailyChanged;
     }
 
@@ -140,8 +160,8 @@ public class MenuUI : MonoBehaviour
         if (screen == MenuScreen.Shop) FillShop();
         if (screen == MenuScreen.Settings)
         {
-            musicSlider.SetValueWithoutNotify(game.MusicVolume);
-            sfxSlider.SetValueWithoutNotify(game.SfxVolume);
+            RefreshSettings();
+            StartCoroutine(ScrollToTop(settingsScroll)); // a tall settings list opens at its top
         }
         RefreshCounters();
         if (screen != MenuScreen.Main && dailyPopup != null && dailyPopup.IsVisible) dailyPopup.Hide();
@@ -161,13 +181,13 @@ public class MenuUI : MonoBehaviour
     /// </summary>
     private UIPanel Screen(string name, Sprite background, float veil, out RectTransform root)
     {
-        root = UIFactory.Rect(name, transform);
-        UIFactory.Stretch(root);
-        root.gameObject.AddComponent<CanvasGroup>();
+        RectTransform screen = UIFactory.Rect(name, transform);
+        UIFactory.Stretch(screen);
+        screen.gameObject.AddComponent<CanvasGroup>();
 
         if (background != null)
         {
-            RectTransform frame = UIFactory.Rect("Background", root);
+            RectTransform frame = UIFactory.Rect("Background", screen);
             UIFactory.Stretch(frame);
             frame.gameObject.AddComponent<RectMask2D>(); // the covering picture may overflow the screen
             Image picture = UIFactory.Image("Picture", frame, background, Color.white, false);
@@ -182,7 +202,9 @@ public class MenuUI : MonoBehaviour
             Fade(frame, "Bottom Fade", false, 420f, 0.6f);
         }
 
-        UIPanel panel = root.gameObject.AddComponent<UIPanel>();
+        // The background reaches every edge; buttons and text go in the safe area.
+        root = UIFactory.SafeAreaRoot(screen);
+        UIPanel panel = screen.gameObject.AddComponent<UIPanel>();
         panel.SetContent(root);
         return panel;
     }
@@ -734,63 +756,125 @@ public class MenuUI : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// One shop card, laid out by layout groups so nothing can overlap:
+    ///   [picture] [name / description / effect ...........] [level pips / buy]
+    /// The middle column takes the width that is left and its text wraps; the card grows
+    /// taller to fit the text (the list's layout group reads the card's preferred height),
+    /// so a long description never runs under the price or out of the card.
+    /// </summary>
     private void UpgradeCard(UpgradeData u)
     {
         int level = game.UpgradeLevel(u.Id);
         bool maxed = u.IsMaxed(level);
         int cost = game.NextCost(u);
 
-        (RectTransform card, RectTransform face) = UIFactory.PanelCard(u.DisplayName, shopList);
-        card.gameObject.AddComponent<LayoutElement>().preferredHeight = 300f;
+        RectTransform card = UIFactory.LayoutCard<HorizontalLayoutGroup>(u.DisplayName, shopList,
+            new RectOffset(22, 22, 22, 22), 20f, out HorizontalLayoutGroup row);
+        row.childAlignment = TextAnchor.UpperLeft;
 
+        // 1. Picture (fixed size)
+        RectTransform pictureSlot = UIFactory.Rect("Picture", card);
+        UIFactory.Size(pictureSlot, shopPictureSize, shopPictureSize, 0f, shopPictureSize).minHeight = shopPictureSize;
         (string pictureName, bool framed) = PictureFor(u.Id);
         Sprite picture = theme.Sheet(pictureName);
         if (picture != null && framed)
         {
             // A painted item tile from the sheet, shown as it is.
-            Image tile = UIFactory.Icon("Picture", face, picture, Color.white, 140f);
-            UIFactory.Place(tile.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(20f, -20f), tile.rectTransform.sizeDelta);
+            Image tile = UIFactory.Icon("Tile", pictureSlot, picture, Color.white, shopPictureSize);
+            UIFactory.Stretch(tile.rectTransform);
         }
         else
         {
-            Image circle = UIFactory.Icon("Icon Circle", face, UISprites.Circle, Color.Lerp(u.Accent, Color.white, 0.55f), 130f);
-            UIFactory.Place(circle.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(26f, -26f), circle.rectTransform.sizeDelta);
+            Image circle = UIFactory.Icon("Icon Circle", pictureSlot, UISprites.Circle, Color.Lerp(u.Accent, Color.white, 0.55f), shopPictureSize);
+            UIFactory.Stretch(circle.rectTransform);
             if (picture != null) circle.gameObject.AddComponent<Mask>(); // keeps the fairy's wings inside the circle
             bool coloured = picture != null || u.Id == UpgradeId.GoldenSpoon; // pictures have their own colours
-            Image icon = UIFactory.Icon("Icon", circle.rectTransform, picture != null ? picture : IconFor(u.Id), coloured ? Color.white : u.Accent, picture != null ? 104f : 84f);
+            float iconSize = shopPictureSize * (picture != null ? 0.8f : 0.65f);
+            Image icon = UIFactory.Icon("Icon", circle.rectTransform, picture != null ? picture : IconFor(u.Id), coloured ? Color.white : u.Accent, iconSize);
             UIFactory.Place(icon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, icon.rectTransform.sizeDelta);
         }
 
-        TextMeshProUGUI name = UIFactory.Text("Name", face, u.DisplayName, theme.HeadingSize * 0.85f, theme.Ink, TextAlignmentOptions.TopLeft, true);
-        UIFactory.Place(name.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(180f, -24f), new Vector2(560f, 54f));
+        // 2. Text column (takes the rest of the width; its height follows the text)
+        RectTransform texts = UIFactory.Rect("Text", card);
+        UIFactory.Size(texts, 0f, -1f, 1f, 0f);
+        VerticalLayoutGroup column = texts.gameObject.AddComponent<VerticalLayoutGroup>();
+        column.spacing = 6f;
+        column.childAlignment = TextAnchor.UpperLeft;
+        column.childControlWidth = true;
+        column.childControlHeight = true;
+        column.childForceExpandWidth = true;
+        column.childForceExpandHeight = false;
+
+        // Name: one line that shrinks to fit (auto size) and ends in "..." if still too long.
+        TextMeshProUGUI name = UIFactory.Text("Name", texts, u.DisplayName, theme.HeadingSize * 0.85f, theme.Ink, TextAlignmentOptions.TopLeft, true);
         name.textWrappingMode = TextWrappingModes.NoWrap;
+        name.enableAutoSizing = true;
+        name.fontSizeMax = theme.HeadingSize * 0.85f;
+        name.fontSizeMin = theme.HeadingSize * 0.55f;
+        name.overflowMode = TextOverflowModes.Ellipsis;
+        UIFactory.Size(name, -1f, theme.HeadingSize * 1.15f);
 
-        // Level pips: one dot per level, filled for levels bought
-        for (int i = 0; i < u.MaxLevel; i++)
-        {
-            Image pip = UIFactory.Rounded($"Pip {i + 1}", face, i < level ? u.Accent : theme.Track, 999f, false);
-            UIFactory.Place(pip.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-28f - (u.MaxLevel - 1 - i) * 34f, -40f), new Vector2(26f, 14f));
-        }
-
-        TextMeshProUGUI desc = UIFactory.Text("Description", face, u.Description, theme.SmallSize * 0.85f, theme.InkSoft, TextAlignmentOptions.TopLeft, false);
-        UIFactory.Place(desc.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(180f, -84f), new Vector2(790f, 96f));
-        desc.enableAutoSizing = true;
-        desc.fontSizeMin = theme.SmallSize * 0.6f;
-        desc.fontSizeMax = theme.SmallSize * 0.85f;
+        // Description and effect: wrap onto as many lines as they need. Auto size is on with
+        // a small range; the layout gives the text its full height, so it normally stays at
+        // the largest size and only shrinks if a card is ever squeezed.
+        TextMeshProUGUI desc = WrappedText("Description", texts, u.Description, theme.SmallSize * 0.85f, theme.InkSoft, false);
 
         string effect = level == 0 ? $"Next: {u.DescribeValue(1)}"
             : maxed ? $"Now: {u.DescribeValue(level)} · max level"
             : $"Now: {u.DescribeValue(level)}  →  {u.DescribeValue(level + 1)}";
-        TextMeshProUGUI now = UIFactory.Text("Effect", face, effect, theme.SmallSize * 0.9f, theme.Ink, TextAlignmentOptions.MidlineLeft, true);
-        UIFactory.Place(now.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(30f, 30f), new Vector2(560f, 70f));
+        WrappedText("Effect", texts, effect, theme.SmallSize * 0.9f, theme.Ink, true);
 
-        Button buy = UIFactory.Button("Buy", face, maxed ? "Max" : cost.ToString(), maxed ? ButtonStyle.Light : ButtonStyle.Gold,
+        // 3. Price column (fixed width): level pips, "Level 2/5", buy button
+        RectTransform side = UIFactory.Rect("Price", card);
+        UIFactory.Size(side, shopPriceWidth, -1f, 0f, shopPriceWidth * 0.8f);
+        VerticalLayoutGroup sideColumn = side.gameObject.AddComponent<VerticalLayoutGroup>();
+        sideColumn.spacing = 10f;
+        sideColumn.childAlignment = TextAnchor.UpperCenter;
+        sideColumn.childControlWidth = true;
+        sideColumn.childControlHeight = true;
+        sideColumn.childForceExpandWidth = true;
+        sideColumn.childForceExpandHeight = false;
+
+        RectTransform pips = UIFactory.Rect("Level Pips", side);
+        UIFactory.Size(pips, -1f, 18f);
+        HorizontalLayoutGroup pipRow = pips.gameObject.AddComponent<HorizontalLayoutGroup>();
+        pipRow.spacing = 8f;
+        pipRow.childAlignment = TextAnchor.MiddleCenter;
+        pipRow.childControlWidth = true;
+        pipRow.childControlHeight = true;
+        pipRow.childForceExpandWidth = false;
+        pipRow.childForceExpandHeight = false;
+        for (int i = 0; i < u.MaxLevel; i++)
+        {
+            Image pip = UIFactory.Rounded($"Pip {i + 1}", pips, i < level ? u.Accent : theme.Track, UIFactory.PillRadius, false);
+            UIFactory.Size(pip, 26f, 14f, 0f, 14f);
+        }
+
+        TextMeshProUGUI levelText = UIFactory.Text("Level", side, maxed ? "Max level" : $"Level {level}/{u.MaxLevel}",
+            theme.SmallSize * 0.8f, theme.InkSoft, TextAlignmentOptions.Center, true);
+        levelText.textWrappingMode = TextWrappingModes.NoWrap;
+        UIFactory.Size(levelText, -1f, theme.SmallSize * 1.2f);
+
+        Button buy = UIFactory.Button("Buy", side, maxed ? "Max" : cost.ToString(), maxed ? ButtonStyle.Light : ButtonStyle.Gold,
             maxed ? UISprites.Check : UISprites.Coin, theme.BodySize);
-        UIFactory.Place((RectTransform)buy.transform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-26f, 26f), new Vector2(260f, 100f));
+        UIFactory.Size(buy, -1f, 100f);
         if (!maxed && buy.transform.Find("Face/Icon") is Transform coinIcon) coinIcon.GetComponent<Image>().color = Color.white;
         UIFactory.SetInteractable(buy, !maxed);
         if (!maxed && game.Coins < cost) buy.GetComponent<CanvasGroup>().alpha = 0.6f; // can't afford yet
         buy.onClick.AddListener(() => Buy(u, card));
+    }
+
+    /// <summary>Text that wraps and makes its layout row as tall as it needs.</summary>
+    private TextMeshProUGUI WrappedText(string name, Transform parent, string text, float size, Color color, bool bold)
+    {
+        TextMeshProUGUI t = UIFactory.Text(name, parent, text, size, color, TextAlignmentOptions.TopLeft, bold);
+        t.textWrappingMode = TextWrappingModes.Normal;
+        t.enableAutoSizing = true;
+        t.fontSizeMax = size;
+        t.fontSizeMin = size * 0.8f;
+        t.overflowMode = TextOverflowModes.Overflow;
+        return t;
     }
 
     private void Buy(UpgradeData u, RectTransform card)
@@ -816,72 +900,179 @@ public class MenuUI : MonoBehaviour
         UIPanel panel = Screen("Settings", settingsBackground, listVeil, out RectTransform root);
         Header(root, "Settings");
 
-        (RectTransform card, RectTransform face) = UIFactory.PanelCard("Volume", root);
-        UIFactory.Place(card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -190f), new Vector2(FullWidth, 330f));
-        musicSlider = VolumeSlider(face, "Music", UISprites.Music, -40f, v => game.SetVolumes(v, game.SfxVolume));
-        sfxSlider = VolumeSlider(face, "Sound effects", UISprites.Sound, -180f, v => game.SetVolumes(game.MusicVolume, v));
+        // Everything sits in a scroll view under the header. When it all fits, the content is
+        // centred in the free space; on a small phone it scrolls instead of running off screen.
+        RectTransform content = CenteredScroll(root, "Settings Scroll", out settingsScroll);
 
-        Button reset = UIFactory.Button("Reset", root, "Reset progress", ButtonStyle.Light, UISprites.Restart, theme.BodySize);
-        UIFactory.Place((RectTransform)reset.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -560f), new Vector2(560f, 116f));
-        reset.onClick.AddListener(() => confirmReset.Show());
+        RectTransform card = UIFactory.LayoutCard<VerticalLayoutGroup>("Settings Card", content,
+            new RectOffset(40, 40, 30, 34), 14f, out VerticalLayoutGroup column);
+        column.childForceExpandWidth = true;
+        UIFactory.Size(card, settingsCardWidth, -1f, 0f, 0f); // at most this wide, narrower if the screen is
 
+        SectionTitle(card, "Sound");
+        musicSlider = VolumeRow(card, "Music", UISprites.Music, v => game.SetVolumes(v, game.SfxVolume),
+            () => game.SetMuted(!game.MusicMuted, game.SfxMuted), out musicMute);
+        sfxSlider = VolumeRow(card, "Sound effects", UISprites.Sound, v => game.SetVolumes(game.MusicVolume, v),
+            () => game.SetMuted(game.MusicMuted, !game.SfxMuted), out sfxMute);
+
+        Divider(card);
+        SectionTitle(card, "Play");
+        vibrationSwitch = SwitchRow(card, "Vibration", UISprites.Sparkle, () => game.SetVibration(!game.Vibration));
+        tipsSwitch = SwitchRow(card, "Show Pip's tips", UISprites.Hat, () => game.SetShowTips(!game.ShowTips));
+
+        Divider(card);
+        SectionTitle(card, "Graphics");
+        qualityRow = ChoiceRow(card, "Quality", DeviceSettings.QualityNames, qualityButtons, i => game.SetGraphicsQuality(i));
+        // A build without the Low/Medium/High levels (the Windows build) hides the row.
+        qualityRow.SetActive(DeviceSettings.HasQualityLevels);
+        ChoiceRow(card, "Frame rate", new[] { "30 FPS", "60 FPS" }, fpsButtons, i => game.SetTargetFps(i == 0 ? 30 : 60));
+
+        // Reset progress and Credits under the card, side by side.
+        RectTransform buttons = UIFactory.Rect("Buttons", content);
+        UIFactory.Size(buttons, settingsCardWidth, theme.ButtonHeight - 4f, 0f, 0f);
+        HorizontalLayoutGroup buttonRow = buttons.gameObject.AddComponent<HorizontalLayoutGroup>();
+        buttonRow.spacing = 24f;
+        buttonRow.childControlWidth = true;
+        buttonRow.childControlHeight = true;
+        buttonRow.childForceExpandWidth = true;
+        buttonRow.childForceExpandHeight = true;
+
+        Button reset = UIFactory.Button("Reset", buttons, "Reset progress", ButtonStyle.Light, UISprites.Restart, theme.BodySize);
+        UIFactory.Size(reset, 0f, -1f, 1f, 0f);
+        reset.onClick.AddListener(() => confirmReset.Show()); // asks "Are you sure?" first
         // Credits have their own screen (free assets must be credited).
-        Button creditsButton = UIFactory.Button("Credits", root, "Credits", ButtonStyle.Light, UISprites.Star, theme.BodySize);
-        UIFactory.Place((RectTransform)creditsButton.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -710f), new Vector2(560f, 116f));
+        Button creditsButton = UIFactory.Button("Credits", buttons, "Credits", ButtonStyle.Light, UISprites.Star, theme.BodySize);
+        UIFactory.Size(creditsButton, 0f, -1f, 1f, 0f);
         creditsButton.onClick.AddListener(() => Show(MenuScreen.Credits));
 
         confirmReset = BuildConfirm();
+        RefreshSettings();
         return panel;
     }
 
-    // =====================================================================
-    // Credits
-    // =====================================================================
-
-    private UIPanel BuildCredits()
+    /// <summary>
+    /// A vertical scroll view filling the screen under the header. Its content is anchored
+    /// to the middle (pivot 0.5), so short content sits centred; ScrollRect lets taller
+    /// content scroll. The content's size comes from its layout group (Content Size Fitter).
+    /// </summary>
+    private RectTransform CenteredScroll(RectTransform screen, string name, out ScrollRect scroll, float topInset = 170f)
     {
-        UIPanel panel = Screen("Credits", settingsBackground, listVeil, out RectTransform root);
-        Header(root, "Credits");
+        RectTransform viewport = UIFactory.Rect(name, screen);
+        viewport.anchorMin = Vector2.zero;
+        viewport.anchorMax = Vector2.one;
+        viewport.offsetMin = new Vector2(margin, margin);
+        viewport.offsetMax = new Vector2(-margin, -topInset);
+        viewport.gameObject.AddComponent<RectMask2D>();
+        Image hit = viewport.gameObject.AddComponent<Image>();
+        hit.color = Color.clear; // a drag anywhere scrolls
 
-        (RectTransform card, RectTransform face) = UIFactory.PanelCard("Credits Card", root);
-        UIFactory.Place(card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -190f), new Vector2(FullWidth, 1240f));
-        TextMeshProUGUI text = UIFactory.Text("Text", face,
-            "<b>Pixie Pantry</b>\n" +
-            "Game design, code and levels: <b>Aliya Shahid</b>\n" +
-            "CG223 Game Programming, Air University\n\n" +
-            "<b>3D models</b>\n" +
-            "Food Kit by Kenney (kenney.nl), CC0\n" +
-            "KayKit Restaurant Bits, Adventurers,\n" +
-            "Medieval Hexagon Pack and Halloween Bits\n" +
-            "by Kay Lousberg (kaylousberg.com), CC0\n" +
-            "\"Blueberry\" by Poly by Google, via Poly Pizza, CC-BY 3.0\n\n" +
-            "<b>Sound</b>\n" +
-            "Interface Sounds by Kenney (kenney.nl), CC0\n" +
-            "Music and jingles: made in code\n\n" +
-            "<b>Font</b>\n" +
-            "Fredoka, SIL Open Font License\n\n" +
-            "<b>Made with</b>\n" +
-            "Unity 6, Universal Render Pipeline, Cinemachine, TextMeshPro",
-            theme.BodySize, theme.Ink, TextAlignmentOptions.Center, false);
-        text.lineSpacing = 8f; // a little air between the lines
-        UIFactory.Stretch(text.rectTransform, 44f);
-        return panel;
+        RectTransform content = UIFactory.Rect("Content", viewport);
+        content.anchorMin = new Vector2(0f, 0.5f);
+        content.anchorMax = new Vector2(1f, 0.5f);
+        content.pivot = new Vector2(0.5f, 0.5f);
+        content.offsetMin = Vector2.zero;
+        content.offsetMax = Vector2.zero;
+        VerticalLayoutGroup layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
+        layout.spacing = 30f;
+        layout.padding = new RectOffset(16, 16, 16, 40); // room for the cards' shadows
+        layout.childAlignment = TextAnchor.UpperCenter;
+        layout.childControlWidth = true;
+        layout.childControlHeight = true;
+        layout.childForceExpandWidth = false; // cards keep their own (max) width, centred
+        layout.childForceExpandHeight = false;
+        content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        scroll = viewport.gameObject.AddComponent<ScrollRect>();
+        scroll.content = content;
+        scroll.viewport = viewport;
+        scroll.horizontal = false;
+        scroll.movementType = ScrollRect.MovementType.Elastic;
+        scroll.scrollSensitivity = 30f;
+        return content;
     }
 
-    private Slider VolumeSlider(RectTransform parent, string label, Sprite icon, float y, UnityEngine.Events.UnityAction<float> onChange)
+    /// <summary>Waits a frame for the layout, then shows the top of a scroll view.</summary>
+    private static IEnumerator ScrollToTop(ScrollRect scroll)
     {
-        Image ic = UIFactory.Icon(label + " Icon", parent, icon, theme.Primary, 60f);
-        UIFactory.Place(ic.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(36f, y - 6f), ic.rectTransform.sizeDelta);
-        TextMeshProUGUI name = UIFactory.Text(label, parent, label, theme.BodySize, theme.Ink, TextAlignmentOptions.TopLeft, true);
-        UIFactory.Place(name.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(116f, y), new Vector2(600f, 50f));
+        if (scroll == null) yield break;
+        yield return null;
+        Canvas.ForceUpdateCanvases();
+        scroll.verticalNormalizedPosition = 1f;
+    }
 
-        // Slider: rounded track, coloured fill, round handle.
+    private void SectionTitle(RectTransform parent, string title)
+    {
+        TextMeshProUGUI t = UIFactory.Text(title, parent, title, theme.BodySize, theme.InkSoft, TextAlignmentOptions.BottomLeft, true);
+        t.textWrappingMode = TextWrappingModes.NoWrap;
+        UIFactory.Size(t, -1f, theme.BodySize * 1.4f);
+    }
+
+    private void Divider(RectTransform parent)
+    {
+        Image line = UIFactory.Rounded("Divider", parent, theme.Track, UIFactory.PillRadius, false);
+        UIFactory.Size(line, -1f, 4f);
+    }
+
+    /// <summary>A horizontal row inside the settings card: icon, then the given parts.</summary>
+    private RectTransform SettingRow(RectTransform parent, string name, Sprite icon, float height)
+    {
+        RectTransform row = UIFactory.Rect(name + " Row", parent);
+        UIFactory.Size(row, -1f, height);
+        HorizontalLayoutGroup h = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+        h.spacing = 20f;
+        h.childAlignment = TextAnchor.MiddleLeft;
+        h.childControlWidth = true;
+        h.childControlHeight = true;
+        h.childForceExpandWidth = false;
+        h.childForceExpandHeight = false;
+        Image ic = UIFactory.Icon(name + " Icon", row, icon, theme.Primary, 56f);
+        UIFactory.Size(ic, 56f, 56f, 0f, 56f);
+        return row;
+    }
+
+    private TextMeshProUGUI RowLabel(RectTransform row, string label)
+    {
+        TextMeshProUGUI t = UIFactory.Text("Label", row, label, theme.BodySize, theme.Ink, TextAlignmentOptions.MidlineLeft, true);
+        t.textWrappingMode = TextWrappingModes.NoWrap;
+        t.enableAutoSizing = true;
+        t.fontSizeMax = theme.BodySize;
+        t.fontSizeMin = theme.BodySize * 0.65f;
+        t.overflowMode = TextOverflowModes.Ellipsis;
+        UIFactory.Size(t, 0f, theme.BodySize * 1.4f, 1f, 0f); // takes the free width
+        return t;
+    }
+
+    /// <summary>Music / Sound effects: icon, name above a slider, and a mute button on the right.</summary>
+    private Slider VolumeRow(RectTransform parent, string label, Sprite icon, UnityEngine.Events.UnityAction<float> onChange,
+        UnityEngine.Events.UnityAction onMute, out Button mute)
+    {
+        RectTransform row = SettingRow(parent, label, icon, settingsRowHeight + 24f);
+
+        RectTransform column = UIFactory.Rect("Column", row);
+        UIFactory.Size(column, 0f, settingsRowHeight + 24f, 1f, 0f);
+        VerticalLayoutGroup v = column.gameObject.AddComponent<VerticalLayoutGroup>();
+        v.spacing = 6f;
+        v.childAlignment = TextAnchor.MiddleLeft;
+        v.childControlWidth = true;
+        v.childControlHeight = true;
+        v.childForceExpandWidth = true;
+        v.childForceExpandHeight = false;
+        TextMeshProUGUI name = UIFactory.Text(label, column, label, theme.BodySize, theme.Ink, TextAlignmentOptions.MidlineLeft, true);
+        name.textWrappingMode = TextWrappingModes.NoWrap;
+        UIFactory.Size(name, -1f, theme.BodySize * 1.3f);
+        Slider slider = VolumeSlider(column, label, onChange);
+
+        mute = UIFactory.Button("Mute", row, "", ButtonStyle.Light, icon, 40f);
+        UIFactory.Size(mute, 96f, 96f, 0f, 96f);
+        mute.onClick.AddListener(onMute);
+        return slider;
+    }
+
+    /// <summary>Slider: rounded track, coloured fill, round handle. A layout child (its row sets the width).</summary>
+    private Slider VolumeSlider(RectTransform parent, string label, UnityEngine.Events.UnityAction<float> onChange)
+    {
         RectTransform root = UIFactory.Rect(label + " Slider", parent);
-        root.anchorMin = new Vector2(0f, 1f);
-        root.anchorMax = new Vector2(1f, 1f);
-        root.pivot = new Vector2(0.5f, 1f);
-        root.offsetMin = new Vector2(116f, y - 110f);
-        root.offsetMax = new Vector2(-50f, y - 64f);
+        UIFactory.Size(root, -1f, 46f);
         Image track = UIFactory.Rounded("Track", root, theme.Track, 999f, true);
         UIFactory.Stretch(track.rectTransform);
         RectTransform fillArea = UIFactory.Rect("Fill Area", root);
@@ -910,17 +1101,138 @@ public class MenuUI : MonoBehaviour
         return slider;
     }
 
+    /// <summary>Icon, name and an on/off switch on the right.</summary>
+    private UISwitch SwitchRow(RectTransform parent, string label, Sprite icon, UnityEngine.Events.UnityAction onTap)
+    {
+        RectTransform row = SettingRow(parent, label, icon, settingsRowHeight);
+        RowLabel(row, label);
+        UISwitch sw = UISwitch.Create("Switch", row, new Vector2(150f, 68f), onTap);
+        UIFactory.Size(sw, 150f, 68f, 0f, 150f);
+        return sw;
+    }
+
+    /// <summary>Icon and name, then one button per option underneath; the chosen one is pink.</summary>
+    private GameObject ChoiceRow(RectTransform parent, string label, string[] options, List<Button> buttons, System.Action<int> choose)
+    {
+        RectTransform block = UIFactory.Rect(label + " Block", parent);
+        VerticalLayoutGroup v = block.gameObject.AddComponent<VerticalLayoutGroup>();
+        v.spacing = 8f;
+        v.childControlWidth = true;
+        v.childControlHeight = true;
+        v.childForceExpandWidth = true;
+        v.childForceExpandHeight = false;
+
+        RectTransform title = SettingRow(block, label, label == "Quality" ? UISprites.Star : UISprites.Clock, 70f);
+        RowLabel(title, label);
+
+        RectTransform choices = UIFactory.Rect("Choices", block);
+        UIFactory.Size(choices, -1f, 92f);
+        HorizontalLayoutGroup h = choices.gameObject.AddComponent<HorizontalLayoutGroup>();
+        h.spacing = 16f;
+        h.childControlWidth = true;
+        h.childControlHeight = true;
+        h.childForceExpandWidth = true;
+        h.childForceExpandHeight = true;
+
+        buttons.Clear();
+        for (int i = 0; i < options.Length; i++)
+        {
+            Button b = UIFactory.Button(options[i], choices, options[i], ButtonStyle.Light, null, theme.BodySize * 0.9f);
+            UIFactory.Size(b, 0f, -1f, 1f, 0f); // equal widths
+            int index = i; // copy for the lambda: each button remembers its own option
+            b.onClick.AddListener(() => choose(index));
+            buttons.Add(b);
+        }
+        return block.gameObject;
+    }
+
+    /// <summary>Shows the saved settings on every control (called on open and after any change).</summary>
+    private void RefreshSettings()
+    {
+        if (musicSlider == null) return;
+        musicSlider.SetValueWithoutNotify(game.MusicVolume);
+        sfxSlider.SetValueWithoutNotify(game.SfxVolume);
+        ShowMute(musicMute, musicSlider, game.MusicMuted, UISprites.Music);
+        ShowMute(sfxMute, sfxSlider, game.SfxMuted, UISprites.Sound);
+        vibrationSwitch.SetOn(game.Vibration);
+        tipsSwitch.SetOn(game.ShowTips);
+        for (int i = 0; i < qualityButtons.Count; i++)
+            UIFactory.Paint(qualityButtons[i], i == game.GraphicsQuality ? ButtonStyle.Primary : ButtonStyle.Light);
+        int fps = game.TargetFps <= 30 ? 0 : 1;
+        for (int i = 0; i < fpsButtons.Count; i++)
+            UIFactory.Paint(fpsButtons[i], i == fps ? ButtonStyle.Primary : ButtonStyle.Light);
+    }
+
+    /// <summary>A muted channel: pink button with the "muted" icon, and its slider faded.</summary>
+    private void ShowMute(Button mute, Slider slider, bool muted, Sprite icon)
+    {
+        Transform ic = mute.transform.Find("Face/Icon");
+        if (ic != null) ic.GetComponent<Image>().sprite = muted ? UIFactory.SheetOr("icon_mute", UISprites.Close) : icon;
+        UIFactory.Paint(mute, muted ? ButtonStyle.Primary : ButtonStyle.Light);
+        if (ic != null && muted && theme.Sheet("icon_mute") != null) ic.GetComponent<Image>().color = Color.white; // painted icon keeps its colours
+        CanvasGroup g = slider.GetComponent<CanvasGroup>();
+        if (g == null) g = slider.gameObject.AddComponent<CanvasGroup>();
+        g.alpha = muted ? 0.45f : 1f;
+    }
+
+    // =====================================================================
+    // Credits
+    // =====================================================================
+
+    private UIPanel BuildCredits()
+    {
+        UIPanel panel = Screen("Credits", settingsBackground, listVeil, out RectTransform root);
+        Header(root, "Credits");
+
+        // Stretched between the margins under the header: never wider or taller than the screen.
+        (RectTransform card, RectTransform face) = UIFactory.PanelCard("Credits Card", root);
+        card.anchorMin = Vector2.zero;
+        card.anchorMax = Vector2.one;
+        card.offsetMin = new Vector2(margin, margin);
+        card.offsetMax = new Vector2(-margin, -190f);
+        TextMeshProUGUI text = UIFactory.Text("Text", face,
+            "<b>Pixie Pantry</b>\n" +
+            "Game design, code and levels: <b>Aliya Shahid</b>\n" +
+            "CG223 Game Programming, Air University\n\n" +
+            "<b>3D models</b>\n" +
+            "Food Kit by Kenney (kenney.nl), CC0\n" +
+            "KayKit Restaurant Bits, Adventurers,\n" +
+            "Medieval Hexagon Pack and Halloween Bits\n" +
+            "by Kay Lousberg (kaylousberg.com), CC0\n" +
+            "\"Blueberry\" by Poly by Google, via Poly Pizza, CC-BY 3.0\n\n" +
+            "<b>Sound</b>\n" +
+            "Interface Sounds by Kenney (kenney.nl), CC0\n" +
+            "Music and jingles: made in code\n\n" +
+            "<b>Font</b>\n" +
+            "Fredoka, SIL Open Font License\n\n" +
+            "<b>Made with</b>\n" +
+            "Unity 6, Universal Render Pipeline, Cinemachine, TextMeshPro",
+            theme.BodySize, theme.Ink, TextAlignmentOptions.Center, false);
+        text.lineSpacing = 8f; // a little air between the lines
+        UIFactory.Stretch(text.rectTransform, 44f);
+        text.enableAutoSizing = true; // a short screen shrinks the text instead of cutting it
+        text.fontSizeMax = theme.BodySize;
+        text.fontSizeMin = theme.BodySize * 0.6f;
+        return panel;
+    }
+
     /// <summary>"Reset all progress?" pop-up: Reset is never done without asking.</summary>
     private UIPanel BuildConfirm()
     {
         UIPanel overlay = UIFactory.Overlay("Confirm Reset", transform);
         (RectTransform card, RectTransform face) = UIFactory.PanelCard("Card", overlay.transform);
-        UIFactory.Place(card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(820f, 520f));
+        UIFactory.Place(card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(820f, 560f));
         overlay.SetContent(card);
 
-        TextMeshProUGUI q = UIFactory.Text("Question", face, "<b>Reset all progress?</b>\n<size=75%>Coins, upgrades, stars and unlocked levels will be deleted.</size>",
+        // Nothing is deleted until the player presses Reset here.
+        TextMeshProUGUI q = UIFactory.Text("Question", face,
+            "<b>Are you sure?</b>\n<size=70%>This deletes your coins, upgrades, stars and unlocked levels. " +
+            "It can't be undone. Your settings are kept.</size>",
             theme.HeadingSize, theme.Ink, TextAlignmentOptions.Center, false);
-        UIFactory.Place(q.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -50f), new Vector2(720f, 240f));
+        UIFactory.Place(q.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -60f), new Vector2(680f, 280f));
+        q.enableAutoSizing = true; // wraps, and shrinks if it ever needs more room
+        q.fontSizeMax = theme.HeadingSize;
+        q.fontSizeMin = theme.HeadingSize * 0.6f;
 
         Button no = UIFactory.Button("Keep", face, "Keep", ButtonStyle.Secondary, UISprites.Close, theme.BodySize);
         UIFactory.Place((RectTransform)no.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 50f), new Vector2(330f, 116f));

@@ -22,6 +22,11 @@ public class WorldScenery : MonoBehaviour
     [SerializeField] private Vector3 effectArea = new Vector3(11f, 1f, 16f);
     [SerializeField, Min(0.01f)] private float effectSize = 0.12f;
 
+    [Header("Props")]
+    [Tooltip("Props are pushed sideways until they fit inside ±this x. Keep it just under " +
+             "CameraFit's board half-width (4.7), which is always visible on every screen.")]
+    [SerializeField, Min(0.5f)] private float keepInsideHalfWidth = 4.6f;
+
     public void Apply(WorldEnvironment world)
     {
         if (world == null) return; // no worlds set up: keep the scene as built
@@ -53,7 +58,26 @@ public class WorldScenery : MonoBehaviour
             anchor.position = spot.position;
             // Scaled so its largest side is spot.size, standing on the ground.
             ModelFit.Spawn(spot.model, anchor, spot.size, true, new Vector3(0f, spot.turnY, 0f), false);
+            KeepOnScreen(anchor);
         }
+    }
+
+    /// <summary>
+    /// Slides a prop sideways so its whole model is inside the always-visible width.
+    /// The camera only tilts around X, so world x is screen x. Without this a wide model
+    /// near the edge was half cut off on tall, narrow phones.
+    /// </summary>
+    private void KeepOnScreen(Transform anchor)
+    {
+        Renderer[] renderers = anchor.GetComponentsInChildren<Renderer>();
+        if (renderers.Length == 0) return;
+        Bounds b = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+
+        float shift = 0f;
+        if (b.max.x > keepInsideHalfWidth) shift = keepInsideHalfWidth - b.max.x;
+        else if (b.min.x < -keepInsideHalfWidth) shift = -keepInsideHalfWidth - b.min.x;
+        anchor.position += new Vector3(shift, 0f, 0f);
     }
 
     /// <summary>

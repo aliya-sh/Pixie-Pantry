@@ -15,6 +15,67 @@ public static class UIFactory
     /// <summary>Pass this (or more) as a radius to get fully round ends (a pill).</summary>
     public const float PillRadius = 999f;
 
+    // ---------- canvases ----------
+
+    /// <summary>The size every screen is designed at (portrait).</summary>
+    public static readonly Vector2 ReferenceResolution = new Vector2(1080f, 1920f);
+
+    // Draw order of the canvases. Higher = in front. Every canvas is Screen Space - Overlay,
+    // so 3D objects and post-processing can never cover the UI.
+    public const int HudOrder = 0;      // HUD and menu screens
+    public const int PopupOrder = 100;  // pause, result, settings pop-ups, confirm boxes
+    public const int AdOrder = 200;     // the mock ad opens over the result pop-up
+
+    /// <summary>
+    /// The one Canvas setup used by every canvas in the game, so they all scale alike:
+    /// Screen Space - Overlay and Scale With Screen Size at 1080 × 1920 with "Expand".
+    /// Expand keeps the whole 1080 × 1920 design on screen on every shape: a taller phone
+    /// gets extra height (the width stays 1080), a wider tablet gets extra width (the height
+    /// stays 1920). Match = 0.5 instead made the canvas narrower than 1080 on tall phones,
+    /// so anything laid out for 1080 ran off the right edge.
+    /// Applied at runtime too, so an older scene gets the right setup without a rebuild.
+    /// </summary>
+    public static void ConfigureCanvas(Canvas canvas, int sortingOrder)
+    {
+        if (canvas == null) return;
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = sortingOrder;
+        canvas.pixelPerfect = false;
+        CanvasScaler scaler = canvas.GetComponent<CanvasScaler>();
+        if (scaler == null) scaler = canvas.gameObject.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = ReferenceResolution;
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+        scaler.referencePixelsPerUnit = 100f;
+        if (canvas.GetComponent<GraphicRaycaster>() == null) canvas.gameObject.AddComponent<GraphicRaycaster>();
+    }
+
+    /// <summary>
+    /// A full-screen child that shrinks to Screen.safeArea (see SafeArea). HUD and menu
+    /// content goes inside it, so notches, punch holes and the gesture bar never cover it.
+    /// </summary>
+    public static RectTransform SafeAreaRoot(Transform parent)
+    {
+        RectTransform safe = Rect("Safe Area", parent);
+        Stretch(safe);
+        safe.gameObject.AddComponent<SafeArea>();
+        return safe;
+    }
+
+    /// <summary>
+    /// Gives a panel its own canvas with a fixed draw order, so a pop-up is always in front
+    /// of the HUD, the floating "Served!" numbers and the bottom buttons, whatever order the
+    /// objects were created in. A nested canvas needs its own raycaster to receive taps.
+    /// </summary>
+    public static void SortAbove(GameObject go, int sortingOrder)
+    {
+        Canvas c = go.GetComponent<Canvas>();
+        if (c == null) c = go.AddComponent<Canvas>();
+        c.overrideSorting = true;
+        c.sortingOrder = sortingOrder;
+        if (go.GetComponent<GraphicRaycaster>() == null) go.AddComponent<GraphicRaycaster>();
+    }
+
     // ---------- layout helpers ----------
 
     public static RectTransform Rect(string name, Transform parent)
@@ -163,6 +224,53 @@ public static class UIFactory
 
     public static (RectTransform root, RectTransform face) PanelCard(string name, Transform parent) =>
         Card(name, parent, Theme.Panel, Theme.PanelShade);
+
+    /// <summary>
+    /// A card whose size comes from its content: the shadow, lip and face are drawn behind
+    /// (ignored by layout) and 'layout' (a Vertical or Horizontal Layout Group on the root)
+    /// arranges the content children. Put the content directly under the returned root.
+    /// The bottom padding includes the lip, so nothing sits on the card's darker edge.
+    /// </summary>
+    public static RectTransform LayoutCard<T>(string name, Transform parent, RectOffset padding, float spacing, out T layout)
+        where T : HorizontalOrVerticalLayoutGroup
+    {
+        (RectTransform root, _) = PanelCard(name, parent);
+        IgnoreLayout(root);
+        layout = root.gameObject.AddComponent<T>();
+        layout.padding = new RectOffset(padding.left, padding.right, padding.top, padding.bottom + Mathf.RoundToInt(Theme.ShadeDepth));
+        layout.spacing = spacing;
+        layout.childControlWidth = true;
+        layout.childControlHeight = true;
+        layout.childForceExpandWidth = false;
+        layout.childForceExpandHeight = false;
+        return root;
+    }
+
+    /// <summary>Marks a card's own pictures (Shadow, Lip, Face) as "not part of the layout".</summary>
+    public static void IgnoreLayout(RectTransform cardRoot)
+    {
+        foreach (string part in new[] { "Shadow", "Lip", "Face" })
+        {
+            Transform t = cardRoot.Find(part);
+            if (t == null) continue;
+            LayoutElement e = t.GetComponent<LayoutElement>();
+            if (e == null) e = t.gameObject.AddComponent<LayoutElement>();
+            e.ignoreLayout = true;
+        }
+    }
+
+    /// <summary>Sets the sizes a layout group gives this object (-1 = don't care).</summary>
+    public static LayoutElement Size(Component c, float preferredWidth = -1f, float preferredHeight = -1f,
+        float flexibleWidth = -1f, float minWidth = -1f)
+    {
+        LayoutElement e = c.GetComponent<LayoutElement>();
+        if (e == null) e = c.gameObject.AddComponent<LayoutElement>();
+        e.preferredWidth = preferredWidth;
+        e.preferredHeight = preferredHeight;
+        e.flexibleWidth = flexibleWidth;
+        e.minWidth = minWidth;
+        return e;
+    }
 
     // ---------- buttons ----------
 
@@ -328,6 +436,44 @@ public static class UIFactory
         if (g != null) g.alpha = on ? 1f : 0.45f;
     }
 
+    /// <summary>
+    /// Shows a kit button as locked: grey face, greyed text and icon, no taps. It keeps its
+    /// size and place (inside its layout), so a row of buttons never jumps around.
+    /// Unlocking paints it back in 'style'.
+    /// </summary>
+    public static void SetLocked(Button button, bool locked, ButtonStyle style)
+    {
+        (Color face, Color shade, Color text) = Colors(style);
+        if (locked)
+        {
+            face = Theme.Locked;
+            shade = Color.Lerp(Theme.Locked, Color.black, 0.25f);
+            text = Color.Lerp(Theme.Ink, Theme.Locked, 0.45f);
+        }
+        PaintColors(button, face, shade, text);
+        button.interactable = !locked;
+        CanvasGroup g = button.GetComponent<CanvasGroup>();
+        if (g != null) g.alpha = locked ? 0.85f : 1f;
+    }
+
+    /// <summary>Repaints a kit button in another style (e.g. the chosen option of a choice row).</summary>
+    public static void Paint(Button button, ButtonStyle style)
+    {
+        (Color face, Color shade, Color text) = Colors(style);
+        PaintColors(button, face, shade, text);
+    }
+
+    private static void PaintColors(Button button, Color face, Color shade, Color text)
+    {
+        Transform faceT = button.transform.Find("Face");
+        Transform lipT = button.transform.Find("Lip");
+        if (faceT != null) faceT.GetComponent<Image>().color = face;
+        if (lipT != null) lipT.GetComponent<Image>().color = shade;
+        foreach (TMP_Text t in button.GetComponentsInChildren<TMP_Text>(true)) t.color = text;
+        Transform icon = button.transform.Find("Face/Icon");
+        if (icon != null) icon.GetComponent<Image>().color = text;
+    }
+
     /// <summary>Changes a kit button's label text.</summary>
     public static void SetLabel(Button button, string label)
     {
@@ -365,10 +511,11 @@ public static class UIFactory
     /// a blurred copy of the screen behind (BackdropBlur), a black dim on top that catches
     /// taps, and a UIPanel to show/hide it. Cards and buttons are added as children after it.
     /// </summary>
-    public static UIPanel Overlay(string name, Transform parent)
+    public static UIPanel Overlay(string name, Transform parent, int sortingOrder = PopupOrder)
     {
         RectTransform root = Rect(name, parent);
         Stretch(root);
+        SortAbove(root.gameObject, sortingOrder); // always in front of the HUD and pops
 
         RawImage blur = Rect("Blur", root).gameObject.AddComponent<RawImage>();
         Stretch(blur.rectTransform);

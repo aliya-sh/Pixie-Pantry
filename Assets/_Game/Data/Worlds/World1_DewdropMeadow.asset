@@ -31,10 +31,10 @@ MonoBehaviour:
     size: 1.6
     turnY: -35
   - model: {fileID: 919132149155446097, guid: 2b7ff68cd7641924abac2890cd010c7c, type: 3}
-    position: {x: -4.5, y: 0, z: 5.2}
+    position: {x: -1.5, y: 0, z: -5.4}
     size: 0.7
     turnY: 160
   - model: {fileID: 919132149155446097, guid: 0c1f41929e5b32e4dbb8f8cc5359a41d, type: 3}
-    position: {x: 4.5, y: 0, z: 5.2}
+    position: {x: 1.6, y: 0, z: -5.5}
     size: 1
     turnY: 180

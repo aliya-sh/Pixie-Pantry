@@ -83,14 +83,13 @@ public static class PixieGreyboxBuilder
     private const string QueenSadState = "Hit_B";      // the level is lost
     private const string QueenControllerPath = ArtDir + "/Mage/QueenMirabel.controller";
 
-    // Decoration: bottom corners (below the loop, above the buttons) and beside the shelf.
+    // Decoration: all below the loop, above the buttons. Not beside the shelf: 4-lane levels
+    // fill the shelf row to the screen edge, and props there were cut off on tall phones.
     private const float DecorTreeX = 3.9f, DecorTreeZ = -4.1f, DecorTreeSize = 1.6f;
-    private const float DecorSmallX = 4.5f, DecorSmallZ = 5.2f;
+    private const float DecorPumpkinX = -1.5f, DecorPumpkinZ = -5.4f;
+    private const float DecorLanternX = 1.6f, DecorLanternZ = -5.5f;
     private const float DecorPumpkinSize = 0.7f, DecorLanternSize = 1.0f;
 
-    // UI
-    private static readonly Vector2 ReferenceResolution = new Vector2(1080f, 1920f);
-    private const float MatchWidthOrHeight = 0.5f;
 
     // ---------- Menu ----------
 
@@ -387,8 +386,8 @@ public static class PixieGreyboxBuilder
                 AmbientEffect.Petals, new Color(1f, 0.74f, 0.84f), 5f,
                 Prop("tree_single_A", -DecorTreeX, DecorTreeZ, DecorTreeSize, 20f),
                 Prop("tree_single_B", DecorTreeX, DecorTreeZ, DecorTreeSize, -35f),
-                Prop("pumpkin_orange", -DecorSmallX, DecorSmallZ, DecorPumpkinSize, 160f),
-                Prop("lantern_standing", DecorSmallX, DecorSmallZ, DecorLanternSize, 180f)),
+                Prop("pumpkin_orange", DecorPumpkinX, DecorPumpkinZ, DecorPumpkinSize, 160f),
+                Prop("lantern_standing", DecorLanternX, DecorLanternZ, DecorLanternSize, 180f)),
 
             World("World2_HoneybeeOrchard", "Honeybee Orchard",
                 new Color(0.93f, 0.94f, 0.80f), new Color(0.96f, 0.86f, 0.62f), new Color(1f, 0.95f, 0.84f), 1.25f,
@@ -705,6 +704,11 @@ public static class PixieGreyboxBuilder
         vcamGo.transform.SetPositionAndRotation(go.transform.position, go.transform.rotation);
         CinemachineCamera vcam = vcamGo.AddComponent<CinemachineCamera>();
         vcam.Lens = LensSettings.FromCamera(cam); // same orthographic size and clip planes
+        // Taller phones than 16:9 would cut off the loop's sides; CameraFit zooms out just enough.
+        CameraFit fit = vcamGo.AddComponent<CameraFit>();
+        var fitSo = new SerializedObject(fit);
+        fitSo.FindProperty("designSize").floatValue = CameraSize;
+        fitSo.ApplyModifiedPropertiesWithoutUndo();
         CinemachineImpulseListener listener = vcamGo.AddComponent<CinemachineImpulseListener>();
         listener.UseCameraSpace = true; // shake along the screen's own left/right and up/down
         listener.Gain = 1f;
@@ -847,13 +851,8 @@ public static class PixieGreyboxBuilder
     {
         var canvasGo = new GameObject("Canvas", typeof(RectTransform));
         Canvas canvas = canvasGo.AddComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        CanvasScaler scaler = canvasGo.AddComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = ReferenceResolution;
-        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-        scaler.matchWidthOrHeight = MatchWidthOrHeight;
-        canvasGo.AddComponent<GraphicRaycaster>();
+        // Screen Space - Overlay, 1080 × 1920, Expand: the same setup as every canvas (UIFactory).
+        UIFactory.ConfigureCanvas(canvas, UIFactory.HudOrder);
         HUD hud = canvasGo.AddComponent<HUD>();
 
         var es = new GameObject("EventSystem");

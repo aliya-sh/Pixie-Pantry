@@ -33,6 +33,14 @@ public class GameManager : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatic() => instance = null;
 
+    // Made before the first scene loads, so the saved settings (frame rate, quality,
+    // volumes) are applied on startup, before anything is drawn.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void CreateOnStartup()
+    {
+        if (instance == null) Create();
+    }
+
     private static void Create()
     {
         var go = new GameObject("GameManager");
@@ -65,6 +73,7 @@ public class GameManager : MonoBehaviour
 
     private void Init()
     {
+        DeviceSettings.Apply(Save); // frame rate, graphics quality, vibration (needs no config)
         Config = Resources.Load<GameConfig>(GameConfig.ResourcePath);
         if (Config == null)
         {
@@ -301,10 +310,24 @@ public class GameManager : MonoBehaviour
     }
 
     // ---------- settings ----------
+    // Every setter saves at once (SaveData is JSON in PlayerPrefs) and applies the change,
+    // and DeviceSettings.Apply runs at startup, so settings hold after the app is closed.
 
     public float MusicVolume => Save.musicVolume;
     public float SfxVolume => Save.sfxVolume;
+    public bool MusicMuted => Save.musicMuted;
+    public bool SfxMuted => Save.sfxMuted;
+    /// <summary>What the mixer actually plays at: 0 while muted.</summary>
+    public float EffectiveMusicVolume => Save.musicMuted ? 0f : Save.musicVolume;
+    public float EffectiveSfxVolume => Save.sfxMuted ? 0f : Save.sfxVolume;
+    public bool Vibration => Save.vibration;
+    public int GraphicsQuality => Save.graphicsQuality;
+    public int TargetFps => Save.targetFps;
+    public bool ShowTips => Save.showTips;
+
     public event System.Action VolumesChanged;
+    /// <summary>Raised after any setting changed (the Settings screen redraws its toggles).</summary>
+    public event System.Action SettingsChanged;
 
     /// <summary>Sets a volume (0..1) and saves it at once, so it survives closing the game.</summary>
     public void SetVolumes(float music, float sfx)
@@ -315,14 +338,56 @@ public class GameManager : MonoBehaviour
         VolumesChanged?.Invoke();
     }
 
-    /// <summary>Settings › Reset progress (after the player confirms).</summary>
+    public void SetMuted(bool music, bool sfx)
+    {
+        Save.musicMuted = music;
+        Save.sfxMuted = sfx;
+        SaveSystem.Save();
+        VolumesChanged?.Invoke();
+        SettingsChanged?.Invoke();
+    }
+
+    public void SetVibration(bool on)
+    {
+        Save.vibration = on;
+        ApplySettingsAndSave();
+        if (on) Haptics.Tap(); // a little buzz says "this is what it feels like"
+    }
+
+    /// <summary>0 = Low, 1 = Medium, 2 = High.</summary>
+    public void SetGraphicsQuality(int level)
+    {
+        Save.graphicsQuality = Mathf.Clamp(level, 0, DeviceSettings.QualityNames.Length - 1);
+        ApplySettingsAndSave();
+    }
+
+    public void SetTargetFps(int fps)
+    {
+        Save.targetFps = fps <= 30 ? 30 : 60;
+        ApplySettingsAndSave();
+    }
+
+    public void SetShowTips(bool on)
+    {
+        Save.showTips = on;
+        ApplySettingsAndSave();
+    }
+
+    private void ApplySettingsAndSave()
+    {
+        DeviceSettings.Apply(Save);
+        SaveSystem.Save();
+        SettingsChanged?.Invoke();
+    }
+
+    /// <summary>Settings › Reset progress (after the player confirms). Settings are kept.</summary>
     public void ResetProgress()
     {
-        float music = Save.musicVolume, sfx = Save.sfxVolume; // keep the player's volumes
+        var settings = new SaveData();
+        settings.CopySettingsFrom(Save); // keep the player's volumes and options
         SaveSystem.ResetAll();
         Save.EnsureSize(LevelCount, System.Enum.GetValues(typeof(UpgradeId)).Length);
-        Save.musicVolume = music;
-        Save.sfxVolume = sfx;
+        Save.CopySettingsFrom(settings);
         SaveSystem.Save();
         CoinsChanged?.Invoke(Save.coins);
     }

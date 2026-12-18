@@ -159,6 +159,7 @@ public class GameFeedback : MonoBehaviour
     {
         sfx.PlayOneShot(rejectClip);
         Shake(rejectShake, rejectShakeTime);
+        Haptics.Tap(); // felt as well as seen (Settings > Vibration)
         Pop("No room!", crate.transform.position, noRoomColor);
     }
 
@@ -176,6 +177,7 @@ public class GameFeedback : MonoBehaviour
         bowlCombo = Time.time - lastBowlTime <= streakWindow ? bowlCombo + 1 : 1;
         lastBowlTime = Time.time;
         Emit(serveBurst, bowl.ReceivePoint.position, serveBurstCount, serveColor);
+        Haptics.Tap();
         Pop(bowlCombo > 1 ? $"Served! x{bowlCombo}" : "Served!", bowl.transform.position, servedColor);
     }
 
@@ -190,6 +192,7 @@ public class GameFeedback : MonoBehaviour
     {
         sfx.PlayOneShot(winClip);
         GameManager.Instance.Audio.PlayWinJingle(); // a little fanfare on top
+        Haptics.Strong();
     }
 
     private void OnLevelLost(LoseReason reason)
@@ -197,6 +200,7 @@ public class GameFeedback : MonoBehaviour
         sfx.PlayOneShot(loseClip);
         GameManager.Instance.Audio.PlayLoseJingle(); // a sad little tune on top
         Shake(loseShake, loseShakeTime);
+        Haptics.Strong();
     }
 
     // ---------- Helpers ----------

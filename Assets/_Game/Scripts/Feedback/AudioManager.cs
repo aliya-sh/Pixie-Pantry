@@ -96,16 +96,17 @@ public class AudioManager : MonoBehaviour
     public void ApplyVolumes()
     {
         GameManager gm = GameManager.Instance;
+        // "Effective" = 0 while muted; the slider keeps its value for when it is unmuted.
         if (mixer != null)
         {
-            mixer.SetFloat(MusicParam, ToDecibels(gm.MusicVolume));
-            mixer.SetFloat(SfxParam, ToDecibels(gm.SfxVolume));
+            mixer.SetFloat(MusicParam, ToDecibels(gm.EffectiveMusicVolume));
+            mixer.SetFloat(SfxParam, ToDecibels(gm.EffectiveSfxVolume));
         }
         else
         {
             // No mixer assigned yet: fall back to the sources' own volume.
-            music.volume = gm.MusicVolume;
-            AudioListener.volume = Mathf.Max(gm.SfxVolume, 0.0001f);
+            music.volume = gm.EffectiveMusicVolume;
+            AudioListener.volume = Mathf.Max(gm.EffectiveSfxVolume, 0.0001f);
         }
     }
 

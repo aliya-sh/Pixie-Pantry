@@ -15,6 +15,11 @@ using UnityEngine.UI;
 ///   pop-ups     result screen (stars, coins) and pause screen
 /// The game world (3D bowls with their labels, crates, loop) is the one from Assignment 3.
 /// Text hierarchy: Bold (Fredoka Bold) for names, numbers and buttons; Medium for sentences.
+///
+/// Layout works on every screen shape: the top bar, Order Board and bottom bar sit inside a
+/// SafeArea (clear of notches and the gesture bar), stretch across its width and use layout
+/// groups, so nothing is placed for one particular resolution. Pop-ups have their own
+/// canvas sorting order, so they are always in front.
 /// </summary>
 public class HUD : MonoBehaviour
 {
@@ -32,17 +37,22 @@ public class HUD : MonoBehaviour
     [SerializeField, Min(0f)] private float topY = 28f;
     [SerializeField, Min(1f)] private float pillHeight = 88f;
     [SerializeField, Min(0f)] private float pillGap = 14f;
+    [Tooltip("Top of the Order Board, measured down from the top of the safe area.")]
     [SerializeField, Min(0f)] private float boardTop = 136f;
-    [SerializeField, Min(1f)] private float portraitSize = 88f;
-    [SerializeField, Min(0f)] private float boardPadding = 22f;
-    [SerializeField, Min(1f)] private float speechMinHeight = 74f;
+    [SerializeField, Min(1f)] private float portraitSize = 76f;
+    [SerializeField, Min(0f)] private float boardPadding = 16f;
+    [Tooltip("Height of Pip's hint box. The text shrinks (auto size) to fit it.")]
+    [SerializeField, Min(1f)] private float speechHeight = 84f;
+    [SerializeField, Min(0f)] private float speechGap = 10f;
     [SerializeField, Min(1f)] private float nextIconSize = 40f;
     [SerializeField, Min(1f)] private float bottomButtonHeight = 112f;
+    [SerializeField, Min(0f)] private float bottomButtonGap = 20f;
 
     [Header("Timer")]
     [Tooltip("The countdown turns red and pulses for this many final seconds.")]
     [SerializeField, Min(0f)] private float hurryTime = 10f;
-    [SerializeField, Min(1f)] private float timerWidth = 190f;
+    [Tooltip("Room kept for the clock and \"1:15\" at the right of the Order Board.")]
+    [SerializeField, Min(1f)] private float timerWidth = 170f;
 
     [Header("Behaviour")]
     [Tooltip("The Loop pill turns amber at this fraction of the loop.")]
@@ -81,13 +91,14 @@ public class HUD : MonoBehaviour
     private UITheme theme;
     private Camera cam;
     private Canvas canvas;
+    private RectTransform safe; // everything that must stay clear of notches goes in here
 
     // top bar
-    private RectTransform badge, loopPill, coinPill;
+    private RectTransform topBar, badge, loopPill, coinPill;
     private Image badgeFace, badgeLip, loopIcon;
     private TextMeshProUGUI badgeText, loopText, coinText;
     // order board
-    private RectTransform board, speech, nextIcons;
+    private RectTransform board, speech, nextIcons, ordersRow;
     private TextMeshProUGUI boardTitle, boardSubtitle, speechText, timerText;
     private Image timerIcon;
     private int lastWholeSecond = -1;
@@ -116,13 +127,13 @@ public class HUD : MonoBehaviour
 
     private PuzzleLevel level;
 
-    private float FullWidth => 1080f - 2f * margin;
-
     private void Awake()
     {
         theme = UITheme.Active;
         cam = Camera.main; // found once, never in Update
         canvas = GetComponentInParent<Canvas>();
+        UIFactory.ConfigureCanvas(canvas, UIFactory.HudOrder); // same scaling as every other canvas
+        safe = UIFactory.SafeAreaRoot(transform);
         if (manager == null)
         {
             Debug.LogError("HUD: the GameplayManager reference is empty, so the buttons can't work.", this);
@@ -160,7 +171,7 @@ public class HUD : MonoBehaviour
     /// <summary>A pill: a card with fully round ends and no shadow (top bar items).</summary>
     private (RectTransform root, RectTransform face) Pill(string name, Color face, Color shade)
     {
-        (RectTransform root, RectTransform faceRect) = UIFactory.Card(name, transform, face, shade, false);
+        (RectTransform root, RectTransform faceRect) = UIFactory.Card(name, topBar, face, shade, false);
         // A huge corner radius is clamped to half the height, which gives round ends.
         foreach (Image img in root.GetComponentsInChildren<Image>())
             if (img.type == Image.Type.Sliced) img.gameObject.AddComponent<PillShape>();
@@ -169,6 +180,25 @@ public class HUD : MonoBehaviour
 
     private void BuildTopBar()
     {
+        // One row across the top of the safe area: badge · Loop · coins · (space) · pause.
+        // A Horizontal Layout Group places them, so they never overlap; if a narrow screen
+        // can't fit their full widths, the pills shrink (down to minWidth) and their text
+        // auto-sizes, and the pause button keeps its place on the right edge.
+        topBar = UIFactory.Rect("Top Bar", safe);
+        topBar.anchorMin = new Vector2(0f, 1f);
+        topBar.anchorMax = new Vector2(1f, 1f);
+        topBar.pivot = new Vector2(0.5f, 1f);
+        float barHeight = pillHeight + 4f;
+        topBar.offsetMin = new Vector2(margin, -topY - barHeight);
+        topBar.offsetMax = new Vector2(-margin, -topY);
+        HorizontalLayoutGroup row = topBar.gameObject.AddComponent<HorizontalLayoutGroup>();
+        row.spacing = pillGap;
+        row.childAlignment = TextAnchor.MiddleLeft;
+        row.childControlWidth = true;
+        row.childControlHeight = true;
+        row.childForceExpandWidth = false;
+        row.childForceExpandHeight = false;
+
         // Level badge (its width is set in Init when the text is known)
         (RectTransform badgeRoot, RectTransform badgeFaceRect) = Pill("Level Badge", theme.Ink, Color.Lerp(theme.Ink, Color.black, 0.35f));
         badge = badgeRoot;
@@ -176,17 +206,20 @@ public class HUD : MonoBehaviour
         badgeLip = badge.Find("Lip").GetComponent<Image>();
         badgeText = UIFactory.Text("Text", badgeFaceRect, "Level 1", theme.SmallSize + 4f, theme.InkOnColor, TextAlignmentOptions.Center, true);
         UIFactory.Stretch(badgeText.rectTransform);
-        badgeText.textWrappingMode = TextWrappingModes.NoWrap;
+        badgeText.rectTransform.offsetMin = new Vector2(16f, 0f);
+        badgeText.rectTransform.offsetMax = new Vector2(-16f, 0f);
+        FitOneLine(badgeText);
 
         // Loop pill: loop icon + "Loop 0/12"
         (RectTransform loopRoot, RectTransform loopFace) = Pill("Loop Pill", theme.Panel, theme.PanelShade);
         loopPill = loopRoot;
         loopIcon = UIFactory.Icon("Icon", loopFace, UISprites.Loop, theme.Primary, 40f);
-        UIFactory.Place(loopIcon.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(24f, 0f), loopIcon.rectTransform.sizeDelta);
+        UIFactory.Place(loopIcon.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(20f, 0f), loopIcon.rectTransform.sizeDelta);
         loopText = UIFactory.Text("Text", loopFace, "Loop 0/0", theme.SmallSize + 2f, theme.Ink, TextAlignmentOptions.MidlineLeft, true);
         UIFactory.Stretch(loopText.rectTransform);
-        loopText.rectTransform.offsetMin = new Vector2(76f, 0f);
-        loopText.textWrappingMode = TextWrappingModes.NoWrap;
+        loopText.rectTransform.offsetMin = new Vector2(70f, 0f);
+        loopText.rectTransform.offsetMax = new Vector2(-14f, 0f);
+        FitOneLine(loopText);
 
         // Coins pill: coin + total coins
         (RectTransform coinRoot, RectTransform coinFace) = Pill("Coins Pill", theme.Panel, theme.PanelShade);
@@ -194,43 +227,94 @@ public class HUD : MonoBehaviour
         coinText = UIFactory.CoinLabel("Coins", coinFace, theme.SmallSize + 2f, theme.Ink);
         RectTransform coinLabel = (RectTransform)coinText.transform.parent;
         UIFactory.Stretch(coinLabel);
-        coinLabel.offsetMin = new Vector2(22f, 0f);
+        coinLabel.offsetMin = new Vector2(20f, 0f);
+        coinLabel.offsetMax = new Vector2(-14f, 0f);
+        FitOneLine(coinText);
         coinText.text = GameManager.Instance.Coins.ToString();
 
-        // Pause button (square-ish, purple)
-        Button pause = UIFactory.Button("Pause", transform, "", ButtonStyle.Purple, UISprites.Pause, 36f);
-        UIFactory.Place((RectTransform)pause.transform, TopRight, TopRight, new Vector2(-margin, -topY), new Vector2(pillHeight + 4f, pillHeight + 4f));
+        // Free space between the pills and the pause button (takes whatever is left).
+        RectTransform spacer = UIFactory.Rect("Spacer", topBar);
+        UIFactory.Size(spacer, 0f, -1f, 1f, 0f);
+
+        // Pause button (square-ish, purple), always at the right edge of the safe area
+        Button pause = UIFactory.Button("Pause", topBar, "", ButtonStyle.Purple, UISprites.Pause, 36f);
+        LayoutElement pauseSize = UIFactory.Size(pause, barHeight, barHeight, 0f, barHeight);
+        pauseSize.minHeight = barHeight;
         pause.onClick.AddListener(manager.Pause);
     }
 
-    /// <summary>Lays the pills out left to right (their widths follow their text).</summary>
+    /// <summary>One line of text that shrinks (never below 60 %) instead of spilling out.</summary>
+    private static void FitOneLine(TMP_Text t)
+    {
+        t.textWrappingMode = TextWrappingModes.NoWrap;
+        t.enableAutoSizing = true;
+        t.fontSizeMax = t.fontSize;
+        t.fontSizeMin = t.fontSize * 0.6f;
+        t.overflowMode = TextOverflowModes.Ellipsis;
+    }
+
+    /// <summary>Tells the top bar how wide each pill would like to be (their text sets it).</summary>
     private void LayoutPills()
     {
-        float x = margin;
         foreach (RectTransform pill in new[] { badge, loopPill, coinPill })
         {
             float width = PillWidth(pill);
-            UIFactory.Place(pill, TopLeft, TopLeft, new Vector2(x, -topY), new Vector2(width, pillHeight));
-            x += width + pillGap;
+            UIFactory.Size(pill, width, pillHeight, 0f, width * 0.6f);
         }
     }
 
     private float PillWidth(RectTransform pill)
     {
-        if (pill == badge) return badgeText.GetPreferredValues(badgeText.text).x + 56f;
-        if (pill == loopPill) return loopText.GetPreferredValues("Loop 00/00").x + 100f; // room for 2-digit counts
-        return coinText.GetPreferredValues("00000").x + 96f;
+        // GetPreferredValues measures at the full font size (auto size off for the measure).
+        if (pill == badge) return Measure(badgeText, badgeText.text) + 56f;
+        if (pill == loopPill) return Measure(loopText, "Loop 00/00") + 96f; // room for 2-digit counts
+        return Measure(coinText, "00000") + 96f;
+    }
+
+    private static float Measure(TMP_Text t, string text)
+    {
+        bool auto = t.enableAutoSizing;
+        t.enableAutoSizing = false;
+        float size = t.fontSize;
+        t.fontSize = t.fontSizeMax > 0f ? t.fontSizeMax : size;
+        float width = t.GetPreferredValues(text).x;
+        t.fontSize = size;
+        t.enableAutoSizing = auto;
+        return width;
     }
 
     private void BuildBoard()
     {
-        (RectTransform boardRoot, RectTransform face) = UIFactory.PanelCard("Order Board", transform);
+        // The Order Board stretches across the safe area (left and right margins), so it is
+        // never wider than the screen. Inside, one row holds three parts that each get their
+        // own space from a Horizontal Layout Group:
+        //   [Pip]  [level name / orders + next foods]  [clock 1:15]
+        // The middle part takes what is left, so a long level name shrinks or ends in "..."
+        // and can never push the timer off the screen.
+        (RectTransform boardRoot, RectTransform face) = UIFactory.PanelCard("Order Board", safe);
         board = boardRoot;
+        board.anchorMin = new Vector2(0f, 1f);
+        board.anchorMax = new Vector2(1f, 1f);
+        board.pivot = new Vector2(0.5f, 1f);
+
+        RectTransform header = UIFactory.Rect("Header", face);
+        header.anchorMin = new Vector2(0f, 1f);
+        header.anchorMax = new Vector2(1f, 1f);
+        header.pivot = new Vector2(0.5f, 1f);
+        header.offsetMin = new Vector2(boardPadding, -boardPadding - portraitSize);
+        header.offsetMax = new Vector2(-boardPadding, -boardPadding);
+        HorizontalLayoutGroup row = header.gameObject.AddComponent<HorizontalLayoutGroup>();
+        row.spacing = 16f;
+        row.childAlignment = TextAnchor.MiddleLeft;
+        row.childControlWidth = true;
+        row.childControlHeight = true;
+        row.childForceExpandWidth = false;
+        row.childForceExpandHeight = false;
 
         // Pip's portrait in a lilac circle
-        Image ring = UIFactory.Icon("Pip Circle", face, UISprites.Circle, ModelIcons.PortraitBackground, portraitSize);
+        Image ring = UIFactory.Icon("Pip Circle", header, UISprites.Circle, ModelIcons.PortraitBackground, portraitSize);
         ring.gameObject.AddComponent<Mask>(); // the square photo is cut to the circle's shape
-        UIFactory.Place(ring.rectTransform, TopLeft, TopLeft, new Vector2(boardPadding, -boardPadding), ring.rectTransform.sizeDelta);
+        UIFactory.Size(ring, portraitSize, portraitSize, 0f, portraitSize);
         // Pip is the painted fairy from the UI sheet; without the sheet, a photo of the queen.
         Sprite fairy = theme.Sheet("fairy_portrait");
         Sprite pip = fairy != null ? fairy : ModelIcons.Portrait(pipModel);
@@ -238,43 +322,74 @@ public class HUD : MonoBehaviour
             pip != null ? Color.white : theme.Purple, portraitSize * (fairy != null ? 1.15f : pip != null ? 1f : 0.7f));
         UIFactory.Place(portrait.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, portrait.rectTransform.sizeDelta);
 
-        // Level name (bold, the biggest text) and the orders line under it
-        float textX = boardPadding + portraitSize + 20f;
-        boardTitle = UIFactory.Text("Level Name", face, "", theme.HeadingSize * 0.9f, theme.Ink, TextAlignmentOptions.TopLeft, true);
-        PlaceTopLeft(boardTitle.rectTransform, textX, -boardPadding + 2f, FullWidth - textX - boardPadding - timerWidth, 54f);
+        // Middle: level name (bold, the biggest text) over the orders line
+        RectTransform info = UIFactory.Rect("Info", header);
+        UIFactory.Size(info, 0f, portraitSize, 1f, 0f); // takes all the width that is left
+        VerticalLayoutGroup column = info.gameObject.AddComponent<VerticalLayoutGroup>();
+        column.childAlignment = TextAnchor.MiddleLeft;
+        column.childControlWidth = true;
+        column.childControlHeight = true;
+        column.childForceExpandWidth = true;
+        column.childForceExpandHeight = false;
+        column.spacing = 2f;
 
-        // Countdown in the board's top-right corner: clock icon + "1:15"
-        timerIcon = UIFactory.Icon("Clock", face, UISprites.Clock, theme.Primary, 44f);
-        UIFactory.Place(timerIcon.rectTransform, TopRight, new Vector2(1f, 1f), new Vector2(-boardPadding - timerWidth + 44f, -boardPadding - 6f), timerIcon.rectTransform.sizeDelta);
-        timerText = UIFactory.Text("Timer", face, "", theme.HeadingSize * 0.9f, theme.Ink, TextAlignmentOptions.TopRight, true);
-        UIFactory.Place(timerText.rectTransform, TopRight, TopRight, new Vector2(-boardPadding, -boardPadding + 2f), new Vector2(timerWidth - 54f, 54f));
-        timerText.textWrappingMode = TextWrappingModes.NoWrap;
-        boardTitle.textWrappingMode = TextWrappingModes.NoWrap;
-        boardTitle.overflowMode = TextOverflowModes.Ellipsis;
+        boardTitle = UIFactory.Text("Level Name", info, "", theme.HeadingSize * 0.85f, theme.Ink, TextAlignmentOptions.MidlineLeft, true);
+        FitOneLine(boardTitle);
+        UIFactory.Size(boardTitle, -1f, portraitSize * 0.55f);
 
-        boardSubtitle = UIFactory.Text("Orders", face, "", theme.SmallSize, theme.InkSoft, TextAlignmentOptions.TopLeft, false);
-        PlaceTopLeft(boardSubtitle.rectTransform, textX, -boardPadding - 52f, 560f, 40f);
-        boardSubtitle.textWrappingMode = TextWrappingModes.NoWrap;
+        ordersRow = UIFactory.Rect("Orders Row", info);
+        UIFactory.Size(ordersRow, -1f, nextIconSize);
+        HorizontalLayoutGroup orders = ordersRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+        orders.spacing = 8f;
+        orders.childAlignment = TextAnchor.MiddleLeft;
+        orders.childControlWidth = true;
+        orders.childControlHeight = true;
+        orders.childForceExpandWidth = false;
+        orders.childForceExpandHeight = false;
 
-        nextIcons = UIFactory.Rect("Next Icons", face);
+        boardSubtitle = UIFactory.Text("Orders", ordersRow, "", theme.SmallSize, theme.InkSoft, TextAlignmentOptions.MidlineLeft, false);
+        FitOneLine(boardSubtitle);
+        UIFactory.Size(boardSubtitle, -1f, nextIconSize, 0f, 120f);
+
+        nextIcons = UIFactory.Rect("Next Icons", ordersRow);
         HorizontalLayoutGroup icons = nextIcons.gameObject.AddComponent<HorizontalLayoutGroup>();
         icons.spacing = 4f;
-        icons.childControlWidth = false;
-        icons.childControlHeight = false;
-        icons.childForceExpandWidth = false;
         icons.childAlignment = TextAnchor.MiddleLeft;
+        icons.childControlWidth = true;
+        icons.childControlHeight = true;
+        icons.childForceExpandWidth = false;
+        icons.childForceExpandHeight = false;
 
-        // Pip's speech line: the level hint in a soft lilac box inside the board
+        // Right: countdown, clock icon + "1:15", in a fixed-width slot inside the board
+        RectTransform timerSlot = UIFactory.Rect("Timer", header);
+        UIFactory.Size(timerSlot, timerWidth, portraitSize, 0f, timerWidth * 0.8f);
+        HorizontalLayoutGroup timerRow = timerSlot.gameObject.AddComponent<HorizontalLayoutGroup>();
+        timerRow.spacing = 6f;
+        timerRow.childAlignment = TextAnchor.MiddleRight;
+        timerRow.childControlWidth = true;
+        timerRow.childControlHeight = true;
+        timerRow.childForceExpandWidth = false;
+        timerRow.childForceExpandHeight = false;
+        timerIcon = UIFactory.Icon("Clock", timerSlot, UISprites.Clock, theme.Primary, 44f);
+        UIFactory.Size(timerIcon, 44f, 44f, 0f, 44f);
+        timerText = UIFactory.Text("Timer", timerSlot, "", theme.HeadingSize * 0.85f, theme.Ink, TextAlignmentOptions.MidlineRight, true);
+        FitOneLine(timerText);
+        UIFactory.Size(timerText, 0f, 54f, 1f, 0f);
+
+        // Pip's speech line: the level hint in a soft lilac box under the row. Its height is
+        // fixed; the text wraps and shrinks (auto size) to fit, so the board stays compact.
         Image box = UIFactory.Rounded("Pip Says", face, Color.Lerp(theme.Purple, Color.white, 0.86f), theme.CornerRadius * 0.7f, false);
         speech = box.rectTransform;
         speechText = UIFactory.Text("Text", speech, "", theme.SmallSize, theme.Ink, TextAlignmentOptions.MidlineLeft, false);
         UIFactory.Stretch(speechText.rectTransform);
-        speechText.rectTransform.offsetMin = new Vector2(22f, 10f);
-        speechText.rectTransform.offsetMax = new Vector2(-22f, -10f);
+        speechText.rectTransform.offsetMin = new Vector2(20f, 8f);
+        speechText.rectTransform.offsetMax = new Vector2(-20f, -8f);
+        speechText.textWrappingMode = TextWrappingModes.Normal;
+        speechText.enableAutoSizing = true;
+        speechText.fontSizeMax = theme.SmallSize;
+        speechText.fontSizeMin = theme.SmallSize * 0.7f;
+        speechText.overflowMode = TextOverflowModes.Ellipsis; // a very long hint ends in "..."
     }
-
-    private static void PlaceTopLeft(RectTransform rt, float x, float y, float width, float height) =>
-        UIFactory.Place(rt, TopLeft, TopLeft, new Vector2(x, y), new Vector2(width, height));
 
     private void BuildCompostTag()
     {
@@ -335,25 +450,37 @@ public class HUD : MonoBehaviour
 
     private void BuildBottom()
     {
-        RectTransform bar = UIFactory.Rect("Bottom Buttons", transform);
-        UIFactory.Stretch(bar);
+        // A bar stretched across the bottom of the safe area (above the gesture bar). Its
+        // Horizontal Layout Group gives the three buttons equal widths (force expand +
+        // flexible width 1 each) with the same gap between them, on any screen width.
+        RectTransform bar = UIFactory.Rect("Bottom Buttons", safe);
+        bar.anchorMin = new Vector2(0f, 0f);
+        bar.anchorMax = new Vector2(1f, 0f);
+        bar.pivot = new Vector2(0.5f, 0f);
+        bar.offsetMin = new Vector2(margin, margin);
+        bar.offsetMax = new Vector2(-margin, margin + bottomButtonHeight);
         bottomBar = bar.gameObject;
-        const float gap = 20f;
-        float width = (FullWidth - 2f * gap) / 3f;
-        Vector2 size = new Vector2(width, bottomButtonHeight);
+        HorizontalLayoutGroup row = bar.gameObject.AddComponent<HorizontalLayoutGroup>();
+        row.spacing = bottomButtonGap;
+        row.childAlignment = TextAnchor.MiddleCenter;
+        row.childControlWidth = true;
+        row.childControlHeight = true;
+        row.childForceExpandWidth = true;
+        row.childForceExpandHeight = true;
 
-        Button restart = UIFactory.Button("Restart", bar, "Restart", ButtonStyle.Light, UISprites.Restart, theme.SmallSize + 4f);
-        UIFactory.Place((RectTransform)restart.transform, Vector2.zero, Vector2.zero, new Vector2(margin, margin), size);
+        float textSize = theme.SmallSize + 4f;
+        Button restart = UIFactory.Button("Restart", bar, "Restart", ButtonStyle.Light, UISprites.Restart, textSize);
+        UIFactory.Size(restart, 0f, bottomButtonHeight, 1f, 0f);
         restart.onClick.AddListener(manager.Restart);
 
         // Queen's Blessing booster: sends the food waiting at the gate back into a crate.
-        blessingButton = UIFactory.Button("Blessing", bar, "Bless", ButtonStyle.Purple, UISprites.Sparkle, theme.SmallSize + 4f);
-        UIFactory.Place((RectTransform)blessingButton.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, margin), size);
+        blessingButton = UIFactory.Button("Blessing", bar, "Bless", ButtonStyle.Purple, UISprites.Sparkle, textSize);
+        UIFactory.Size(blessingButton, 0f, bottomButtonHeight, 1f, 0f);
         blessingButton.onClick.AddListener(manager.UseBlessing);
 
         // Enchanted Shelf: park food that no bowl wants, then send it back.
-        shelfButton = UIFactory.Button("Shelf", bar, "Shelf", ButtonStyle.Light, UISprites.Shelf, theme.SmallSize + 4f);
-        UIFactory.Place((RectTransform)shelfButton.transform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-margin, margin), size);
+        shelfButton = UIFactory.Button("Shelf", bar, "Shelf", ButtonStyle.Light, UISprites.Shelf, textSize);
+        UIFactory.Size(shelfButton, 0f, bottomButtonHeight, 1f, 0f);
         shelfButton.onClick.AddListener(manager.ToggleShelf);
     }
 
@@ -532,26 +659,28 @@ public class HUD : MonoBehaviour
         badgeLip.color = Color.Lerp(badgeColor, Color.black, 0.35f);
         LayoutPills();
 
-        // Order Board: name, then Pip's hint in the speech box; the board grows to fit it.
+        // Order Board: name in the header row, then Pip's hint in a fixed-height box under
+        // it (only when the level has a hint and "Show tips" is on in Settings).
         boardTitle.text = puzzle.LevelName;
         float headerHeight = boardPadding * 2f + portraitSize;
         float boardHeight = headerHeight;
-        bool hasHint = !string.IsNullOrEmpty(puzzle.Hint);
+        bool hasHint = !string.IsNullOrEmpty(puzzle.Hint) && GameManager.Instance.ShowTips;
         speech.gameObject.SetActive(hasHint);
         if (hasHint)
         {
             speechText.text = $"<b>Pip:</b> {puzzle.Hint}";
-            float textWidth = FullWidth - boardPadding * 2f - 44f;
-            float h = Mathf.Max(speechMinHeight, speechText.GetPreferredValues(speechText.text, textWidth, 0f).y + 24f);
+            float top = boardPadding + portraitSize + speechGap;
             speech.anchorMin = new Vector2(0f, 1f);
             speech.anchorMax = new Vector2(1f, 1f);
             speech.pivot = new Vector2(0.5f, 1f);
-            speech.offsetMin = new Vector2(boardPadding, -headerHeight - h + boardPadding * 0.4f);
-            speech.offsetMax = new Vector2(-boardPadding, -headerHeight + boardPadding * 0.4f);
-            boardHeight += h;
+            speech.offsetMin = new Vector2(boardPadding, -top - speechHeight);
+            speech.offsetMax = new Vector2(-boardPadding, -top);
+            boardHeight += speechGap + speechHeight;
         }
-        UIFactory.Place(board, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -boardTop),
-            new Vector2(FullWidth, boardHeight + theme.ShadeDepth));
+        // Stretched between the margins (never wider than the screen), boardTop below the
+        // top of the safe area.
+        board.offsetMin = new Vector2(margin, -boardTop - boardHeight - theme.ShadeDepth);
+        board.offsetMax = new Vector2(-margin, -boardTop);
 
         // No Freshness yet: show which level unlocks the Compost Pot.
         bool freshness = puzzle.MaxLaps > 0;
@@ -570,16 +699,17 @@ public class HUD : MonoBehaviour
     public void SetShelf(bool unlocked, int parked, int spaces)
     {
         UIFactory.SetLabel(shelfButton, unlocked ? $"Shelf {parked}/{spaces}" : "Locked");
-        UIFactory.SetInteractable(shelfButton, unlocked);
         SetButtonIcon(shelfButton, unlocked ? UISprites.Shelf : UISprites.Lock);
+        UIFactory.SetLocked(shelfButton, !unlocked, ButtonStyle.Light); // grey, same size and place
     }
 
     /// <summary>Queen's Blessing button: "Bless ×2", or locked until bought.</summary>
     public void SetBlessings(bool unlocked, int left)
     {
         UIFactory.SetLabel(blessingButton, unlocked ? $"Bless ×{left}" : "Locked");
-        UIFactory.SetInteractable(blessingButton, unlocked && left > 0);
         SetButtonIcon(blessingButton, unlocked ? UISprites.Sparkle : UISprites.Lock);
+        UIFactory.SetLocked(blessingButton, !unlocked, ButtonStyle.Purple);
+        if (unlocked && left == 0) UIFactory.SetInteractable(blessingButton, false); // used up: faded
     }
 
     /// <summary>
@@ -616,10 +746,12 @@ public class HUD : MonoBehaviour
             return;
         }
         boardSubtitle.text = next.Count > 0 ? $"Orders {served}/{total} · Next:" : $"Orders {served}/{total} · Last orders!";
-        float x = boardPadding + portraitSize + 20f + boardSubtitle.GetPreferredValues(boardSubtitle.text).x + 10f;
-        PlaceTopLeft(nextIcons, x, -boardPadding - 50f, 200f, nextIconSize);
+        // The orders row's layout group puts the pictures right after the text.
         foreach (IngredientType type in next)
-            UIFactory.Icon(type.DisplayName, nextIcons, ModelIcons.Ingredient(type, ingredientMaterial), Color.white, nextIconSize);
+        {
+            Image icon = UIFactory.Icon(type.DisplayName, nextIcons, ModelIcons.Ingredient(type, ingredientMaterial), Color.white, nextIconSize);
+            UIFactory.Size(icon, nextIconSize, nextIconSize, 0f, nextIconSize);
+        }
     }
 
     public void ShowPause() => pausePanel.Show();
@@ -695,7 +827,7 @@ public class HUD : MonoBehaviour
     /// <summary>Shows a short message in the middle of the screen, then fades it away.</summary>
     public void ShowCallout(string message)
     {
-        if (!isActiveAndEnabled) return;
+        if (!isActiveAndEnabled || !GameManager.Instance.ShowTips) return; // Settings > Show tips
         calloutText.text = message;
         if (calloutRoutine != null) StopCoroutine(calloutRoutine);
         calloutRoutine = StartCoroutine(CalloutRoutine());
