@@ -48,6 +48,8 @@ public static class PixieMenuBuilder
         so.FindProperty("menuBackground").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Sprite>(BackgroundsDir + "/menu_bg.png");
         so.FindProperty("shopBackground").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Sprite>(BackgroundsDir + "/shop_bg.png");
         so.FindProperty("settingsBackground").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Sprite>(BackgroundsDir + "/settings_bg.png");
+        // Recipe Book pictures of food without a model use the same material as the game.
+        so.FindProperty("ingredientMaterial").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Materials/Ingredient.mat");
         so.ApplyModifiedPropertiesWithoutUndo();
 
         var es = new GameObject("EventSystem");

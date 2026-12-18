@@ -20,9 +20,19 @@ public class OrderQueue
         BowlSize = bowlSize;
     }
 
+    /// <summary>
+    /// Rush Hour: called whenever the queue runs short, so it never empties. It returns the
+    /// next new order. Null (normal levels) = the queue simply runs out.
+    /// </summary>
+    public System.Func<IngredientType> Refill { get; set; }
+
+    /// <summary>Rush Hour keeps at least this many orders waiting (for the HUD preview).</summary>
+    public int RefillKeep { get; set; } = 3;
+
     /// <summary>Takes the next order. False when there are none left.</summary>
     public bool TryNext(out IngredientType type)
     {
+        while (Refill != null && queue.Count < RefillKeep) queue.Enqueue(Refill());
         if (queue.Count == 0)
         {
             type = null;

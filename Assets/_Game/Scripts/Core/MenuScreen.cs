@@ -6,5 +6,8 @@ public enum MenuScreen
     LevelSelect,
     Shop,
     Settings,
-    Credits
+    Credits,
+    Stickers,
+    Recipes,
+    Garden
 }

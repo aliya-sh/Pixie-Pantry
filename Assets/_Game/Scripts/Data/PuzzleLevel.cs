@@ -102,6 +102,44 @@ public class PuzzleLevel : ScriptableObject
     }
 
     /// <summary>
+    /// A temporary copy of this level for Rush Hour or the weekly event. Instantiate copies
+    /// every serialized field (lists too), so changing the copy never touches the saved asset.
+    /// </summary>
+    public PuzzleLevel MakeVariant(string variantName, string variantHint, string badge, Color badgeTint)
+    {
+        PuzzleLevel copy = Instantiate(this);
+        copy.name = variantName;
+        copy.levelName = variantName;
+        copy.hint = variantHint;
+        copy.badgeLabel = badge;
+        copy.badgeColor = badgeTint;
+        return copy;
+    }
+
+    /// <summary>Weekly twist: faster belt, fewer slots, or Freshness turned on.</summary>
+    public void ApplyTwist(float speedScale, int slotChange, int wiltLaps)
+    {
+        beltSpeed *= speedScale;
+        // Never fewer slots than open bowls + 2, so the level stays playable.
+        loopSlots = Mathf.Max(openBowls + 2, loopSlots + slotChange);
+        if (wiltLaps > 0 && (maxLaps == 0 || wiltLaps < maxLaps)) maxLaps = wiltLaps;
+        timeLimit = 0f; // the twist is the challenge; no clock on top
+    }
+
+    /// <summary>Rush Hour: the board numbers, and the first orders and crates (more come later).</summary>
+    public void SetupRush(int slots, int bowls, int size, float speed, List<IngredientType> firstOrders, List<LaneData> firstLanes)
+    {
+        loopSlots = slots;
+        openBowls = bowls;
+        bowlSize = size;
+        beltSpeed = speed;
+        orders = firstOrders;
+        lanes = firstLanes;
+        maxLaps = 0;
+        timeLimit = 0f;
+    }
+
+    /// <summary>
     /// A level is only winnable if, for every food type, the crates hold exactly
     /// (orders of that type x bowlSize) items. Returns false with a readable message.
     /// </summary>

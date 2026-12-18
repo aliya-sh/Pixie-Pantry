@@ -22,5 +22,10 @@ MonoBehaviour:
   theme: {fileID: 11400000, guid: 531997b7c8fab1c42b055aa8d2f73588, type: 2}
   mixer: {fileID: 0}
   sounds: {fileID: 11400000, guid: d8ef13b35e75b5a4cad9708099368e65, type: 2}
+  extras: {fileID: 11400000, guid: 241c315787a34204eaa4f0a9c5205248, type: 2}
+  dailyChallengeUrl: https://raw.githubusercontent.com/aliya-sh/Pixie-Pantry/main/Online/daily_challenge.json
+  requestTimeout: 10
+  requestAttempts: 3
+  retryDelay: 2
   menuScene: Menu
   gameScene: Pantry

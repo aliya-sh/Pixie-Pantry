@@ -20,6 +20,8 @@ public class GameConfig : ScriptableObject
     [SerializeField] private UnityEngine.Audio.AudioMixer mixer;
     [Tooltip("Button, coin, star, win and lose sounds.")]
     [SerializeField] private SoundBank sounds;
+    [Tooltip("Gift basket, wheel, stickers, recipes, looks, garden, Rush Hour and weekly event.")]
+    [SerializeField] private ExtrasConfig extras;
 
     [Header("Online: daily challenge (REST call)")]
     [Tooltip("JSON file with the daily challenge. Edit the file online to change the challenge without a new build.")]
@@ -42,6 +44,23 @@ public class GameConfig : ScriptableObject
     public UITheme Theme => theme;
     public UnityEngine.Audio.AudioMixer Mixer => mixer;
     public SoundBank Sounds => sounds;
+
+    /// <summary>
+    /// The extras settings. Before the builder has made the asset, a temporary one with the
+    /// default numbers is used, so the extras still work (garden pictures need the asset).
+    /// </summary>
+    public ExtrasConfig Extras
+    {
+        get
+        {
+            if (extras != null) return extras;
+            // Kept in a separate, unsaved field so the asset itself is never changed in Play mode.
+            if (defaultExtras == null) defaultExtras = CreateInstance<ExtrasConfig>();
+            return defaultExtras;
+        }
+    }
+
+    [System.NonSerialized] private ExtrasConfig defaultExtras;
     public string DailyChallengeUrl => dailyChallengeUrl;
     public int RequestTimeout => requestTimeout;
     public int RequestAttempts => requestAttempts;

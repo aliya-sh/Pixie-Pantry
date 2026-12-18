@@ -16,7 +16,7 @@ using UnityEngine.InputSystem;
 /// Each screen's background fills the whole screen; its content sits in a SafeArea, so
 /// notches, punch holes and the gesture bar never cover a button.
 /// </summary>
-public class MenuUI : MonoBehaviour
+public partial class MenuUI : MonoBehaviour
 {
     [Header("Backgrounds")]
     [Tooltip("Garden: splash, main menu and level select.")]
@@ -30,6 +30,11 @@ public class MenuUI : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float listVeil = 0.35f;
     [SerializeField, Min(0f)] private float splashTime = 1.8f;
     [SerializeField, Min(0f)] private float margin = 32f;
+    [Tooltip("Main menu logo width (px). Keep it under 1080 minus both side-button columns (~180 px each).")]
+    [SerializeField, Min(100f)] private float mainLogoWidth = 680f;
+    [Tooltip("Main menu logo height position (px from the top, negative = down).")]
+    [SerializeField] private float mainLogoY = -470f;
+    private const float LogoAspect = 555f / 820f; // height / width of the painted logo
     [Tooltip("Height of the lowest main menu button (Quit) above the bottom edge.")]
     [SerializeField] private float menuButtonsBottom = 150f;
     [Tooltip("Height of the shop's category tabs.")]
@@ -70,7 +75,7 @@ public class MenuUI : MonoBehaviour
     private RectTransform levelList, shopList, shopTabs;
     private string shopCategory = AllCategory;
     private const string AllCategory = "All";
-    private static readonly string[] ShopCategories = { AllCategory, "Kitchen", "Magic", "Coins" };
+    private static readonly string[] ShopCategories = { AllCategory, "Kitchen", "Magic", "Coins", LooksCategory };
     private Slider musicSlider, sfxSlider;
     private Button musicMute, sfxMute;
     private UISwitch vibrationSwitch, tipsSwitch;
@@ -98,8 +103,10 @@ public class MenuUI : MonoBehaviour
         screens[MenuScreen.Shop] = BuildShop();
         screens[MenuScreen.Settings] = BuildSettings();
         screens[MenuScreen.Credits] = BuildCredits();
+        BuildExtras(); // Sticker Book, Recipe Book, Pixie Garden (MenuExtras.cs)
         foreach (UIPanel p in screens.Values) p.HideInstant();
         dailyPopup = BuildDailyPopup(); // after the screens, so it is drawn on top of them
+        BuildExtraPopups();             // gift basket and Fortune Wheel
     }
 
     private void OnEnable()
@@ -108,6 +115,7 @@ public class MenuUI : MonoBehaviour
         GameManager.Instance.SettingsChanged += RefreshSettings;
         GameManager.Instance.VolumesChanged += RefreshSettings;
         if (GameManager.Instance.Daily != null) GameManager.Instance.Daily.Changed += OnDailyChanged;
+        if (GameManager.Instance.Extras != null) GameManager.Instance.Extras.Changed += OnExtrasChanged;
     }
 
     private void OnDisable()
@@ -117,6 +125,7 @@ public class MenuUI : MonoBehaviour
         GameManager.Instance.SettingsChanged -= RefreshSettings;
         GameManager.Instance.VolumesChanged -= RefreshSettings;
         if (GameManager.Instance.Daily != null) GameManager.Instance.Daily.Changed -= OnDailyChanged;
+        if (GameManager.Instance.Extras != null) GameManager.Instance.Extras.Changed -= OnExtrasChanged;
     }
 
     private void Start()
@@ -133,6 +142,7 @@ public class MenuUI : MonoBehaviour
         // Escape on PC / the Back button on Android goes one screen back.
         if (!BackPressed()) return;
         if (dailyPopup != null && dailyPopup.IsVisible) dailyPopup.Hide(); // a pop-up closes first
+        else if (AnyExtraPopupOpen) HideExtraPopups();
         else if (current != MenuScreen.Main && current != MenuScreen.Splash) Show(MenuScreen.Main);
     }
 
@@ -158,6 +168,7 @@ public class MenuUI : MonoBehaviour
         current = screen;
         if (screen == MenuScreen.LevelSelect) FillLevels();
         if (screen == MenuScreen.Shop) FillShop();
+        FillExtraScreen(screen);
         if (screen == MenuScreen.Settings)
         {
             RefreshSettings();
@@ -165,8 +176,13 @@ public class MenuUI : MonoBehaviour
         }
         RefreshCounters();
         if (screen != MenuScreen.Main && dailyPopup != null && dailyPopup.IsVisible) dailyPopup.Hide();
+        if (screen != MenuScreen.Main) HideExtraPopups();
         screens[screen].Show();
-        if (screen == MenuScreen.Main) MaybeShowDaily();
+        if (screen == MenuScreen.Main)
+        {
+            RefreshSideDots();
+            MaybeShowDaily();
+        }
     }
 
     // =====================================================================
@@ -303,14 +319,14 @@ public class MenuUI : MonoBehaviour
     /// The game's name as a logo: big pink letters with a thick white outline and a soft
     /// shadow, a sparkle on each side, and a small ribbon underneath.
     /// </summary>
-    private void GameTitle(RectTransform parent, float y)
+    private void GameTitle(RectTransform parent, float y, float logoWidth = 820f)
     {
         // The painted logo from the UI sheet, if it has been sliced.
         Sprite logo = theme.Sheet("logo");
         if (logo != null)
         {
             Image img = UIFactory.Image("Logo", parent, logo, Color.white, false);
-            UIFactory.Place(img.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, y - 30f), new Vector2(820f, 555f));
+            UIFactory.Place(img.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, y - 30f), new Vector2(logoWidth, logoWidth * LogoAspect));
             StartCoroutine(Breathe(img.transform));
             return;
         }
@@ -358,13 +374,16 @@ public class MenuUI : MonoBehaviour
         starsLabel.rectTransform.offsetMin = new Vector2(84f, 0f);
         CoinPill(root, new Vector2(-margin, -margin - 8f));
 
-        GameTitle(root, -400f);
+        // Narrower than on the splash so it fits between the two columns of side buttons
+        // (gift, wheel, stickers / recipes, garden) instead of sliding under them.
+        GameTitle(root, mainLogoY, mainLogoWidth);
 
         // "Daily" pill under the coins: opens the daily challenge pop-up again after it was closed.
         Button daily = UIFactory.Button("Daily", root, "Daily", ButtonStyle.Secondary, UISprites.Sparkle, theme.SmallSize + 2f);
         UIFactory.Place((RectTransform)daily.transform, new Vector2(1f, 1f), new Vector2(1f, 1f),
             new Vector2(-margin, -margin - 8f - 88f - 24f), dailyOpenButtonSize);
         daily.onClick.AddListener(OpenDaily);
+        BuildSideButtons(root); // gift, wheel, stickers, recipes, garden (MenuExtras.cs)
 
         // The four main buttons: one size for all (theme.MenuButtonSize), stacked from the
         // bottom with the same gap.
@@ -571,6 +590,7 @@ public class MenuUI : MonoBehaviour
     private void FillLevels()
     {
         ClearList(levelList);
+        ModeCards(); // Rush Hour and this week's event, above the worlds
         RectTransform newest = null;
         for (int i = 0; i < game.LevelCount; i++)
         {
@@ -699,6 +719,7 @@ public class MenuUI : MonoBehaviour
         ClearList(shopList);
         foreach (UpgradeData u in game.Config.Upgrades.All)
             if (u != null && (shopCategory == AllCategory || CategoryOf(u.Id) == shopCategory)) UpgradeCard(u);
+        if (shopCategory == AllCategory || shopCategory == LooksCategory) FillLooks(); // ribbon colours and gowns
     }
 
     /// <summary>One tab per category; the chosen one is pink, the others cream.</summary>

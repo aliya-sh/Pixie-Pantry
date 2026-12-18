@@ -654,6 +654,8 @@ public class HUD : MonoBehaviour
         // Badge: "Level 5 · Boss", in the level's own colour if it has one.
         badgeText.text = string.IsNullOrEmpty(puzzle.BadgeLabel)
             ? $"Level {levelIndex + 1}" : $"Level {levelIndex + 1} · {puzzle.BadgeLabel}";
+        // Rush Hour and the weekly event are not numbered levels: the badge just names the mode.
+        if (GameManager.Instance.Mode != RunMode.Normal) badgeText.text = puzzle.BadgeLabel;
         Color badgeColor = puzzle.BadgeColor.a > 0f ? puzzle.BadgeColor : theme.Ink;
         badgeFace.color = badgeColor;
         badgeLip.color = Color.Lerp(badgeColor, Color.black, 0.35f);
@@ -754,6 +756,39 @@ public class HUD : MonoBehaviour
         }
     }
 
+    /// <summary>Rush Hour: "Bowls 12 · Best 30 · Next:" plus pictures of the next orders.</summary>
+    public void SetRushScore(int bowls, int best, IReadOnlyList<IngredientType> next)
+    {
+        for (int i = nextIcons.childCount - 1; i >= 0; i--) Destroy(nextIcons.GetChild(i).gameObject);
+        boardSubtitle.text = $"Bowls {bowls} · Best {Mathf.Max(best, bowls)} · Next:";
+        foreach (IngredientType type in next)
+        {
+            Image icon = UIFactory.Icon(type.DisplayName, nextIcons, ModelIcons.Ingredient(type, ingredientMaterial), Color.white, nextIconSize);
+            UIFactory.Size(icon, nextIconSize, nextIconSize, 0f, nextIconSize);
+        }
+    }
+
+    /// <summary>The end of a Rush Hour run: the score, the best score and the coins.</summary>
+    public void ShowRushOver(int bowls, int best, bool newBest, int coins)
+    {
+        // Rush has no "level" to complete, so the painted "Level Complete!" ribbon stays hidden
+        // (won = false shows the title text) and the sad face is hidden again: it is not a loss.
+        SetBanner(newBest ? "New best!" : "Rush over!", newBest ? theme.Primary : theme.Purple,
+            newBest ? theme.PrimaryShade : theme.PurpleShade, false);
+        if (loseFace != null) loseFace.gameObject.SetActive(false);
+        resultLevel.text = "Rush Hour";
+        resultStats.text = $"You filled <b>{bowls}</b> bowl{(bowls == 1 ? "" : "s")}!";
+        resultTip.text = newBest ? "That's your best rush yet!" : $"Your best: {best} bowls. Release what the bowls need first!";
+        resultCoins.text = "+0";
+        lastCoins = coins;
+        resultLose.gameObject.SetActive(false);
+        SetStarsVisible(false);
+        LayoutResultButtons(false);
+        OpenResult();
+        StartCoroutine(UITween.CountUp(resultCoins, 0, coins, coinCountTime, "+{0}"));
+        if (coins > 0) GameManager.Instance.Audio.PlayCoinRun(coinCountTime);
+    }
+
     public void ShowPause() => pausePanel.Show();
 
     public void ShowWin(int starCount, float time, int wilted, int coins, bool canGoNext, bool newUnlock = false)
@@ -763,7 +798,9 @@ public class HUD : MonoBehaviour
         resultStats.text = $"Time {time:0.0}s   ·   Wilted {wilted}";
         resultTip.text = starCount < 3 ? "Serve faster to earn more stars." : "A perfect feast!";
         int daily = GameManager.Instance.LastDailyBonus;
-        if (daily > 0) resultTip.text = $"Daily challenge complete! +{daily} bonus coins";
+        if (daily > 0) resultTip.text = GameManager.Instance.Mode == RunMode.Weekly
+            ? $"Weekly event complete! +{daily} bonus coins"
+            : $"Daily challenge complete! +{daily} bonus coins";
         resultCoins.text = "+0";
         lastCoins = coins;
         resultLose.gameObject.SetActive(false);

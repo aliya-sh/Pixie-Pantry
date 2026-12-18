@@ -56,6 +56,13 @@ public class QueenMirabel : MonoBehaviour
 
     private void OnLevelLost(LoseReason reason) => Trigger(LoseHash);
 
+    /// <summary>A Look from the shop: tints her model towards 'color' (0 = unchanged, 1 = flat colour).</summary>
+    public void SetOutfit(Color color, float strength)
+    {
+        var tint = new TintSet(gameObject); // runtime only: it makes this object's own material copies
+        tint.LerpTo(color, strength);
+    }
+
     private void OnCrateRejected(Crate crate) => Trigger(FlinchHash);
 
     /// <summary>Sets a trigger only if the controller has it (no clip = no parameter = no error).</summary>

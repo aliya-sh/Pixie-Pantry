@@ -38,8 +38,34 @@ public static class ModelIcons
         Ingredient item = global::Ingredient.Create(type, baseMaterial, 1f, 0, 0f);
         item.enabled = false; // it is only posing for the photo
         Sprite sprite = Photograph(item.gameObject, new Vector3(0f, 0.75f, -1f), Vector3.zero, 0.62f, UITheme.Active.Panel);
-        Object.Destroy(item.gameObject);
+        Dispose(item.gameObject);
         Cache[type] = sprite;
+        return sprite;
+    }
+
+    /// <summary>
+    /// Destroy only happens at the end of the frame, so when several pictures are taken in
+    /// one frame (a whole list of cards) the earlier models would still stand in the studio
+    /// and photobomb the next one. Hiding it first takes it out of the picture at once.
+    /// </summary>
+    private static void Dispose(GameObject model)
+    {
+        model.SetActive(false);
+        Object.Destroy(model);
+    }
+
+    /// <summary>A whole decoration model (Pixie Garden), seen from a little above, filling the picture.</summary>
+    public static Sprite Prop(GameObject prefab)
+    {
+        if (prefab == null) return null;
+        if (Cache.TryGetValue(prefab, out Sprite cached) && cached != null) return cached;
+
+        var holder = new GameObject("Prop Model");
+        // Largest side 1 unit, standing on the ground, turned a little so it looks 3D.
+        ModelFit.Spawn(prefab, holder.transform, 1f, true, new Vector3(0f, 200f, 0f), false);
+        Sprite sprite = Photograph(holder, new Vector3(0f, 1.1f, -1.6f), new Vector3(0f, 0.45f, 0f), 0.62f, UITheme.Active.Panel);
+        Dispose(holder);
+        Cache[prefab] = sprite;
         return sprite;
     }
 
@@ -57,7 +83,7 @@ public static class ModelIcons
         foreach (SkinnedMeshRenderer skinned in holder.GetComponentsInChildren<SkinnedMeshRenderer>())
             skinned.updateWhenOffscreen = true;
         Sprite sprite = Photograph(holder, new Vector3(0f, 0.78f, -1.4f), new Vector3(0f, 0.74f, 0f), 0.3f, PortraitBackground);
-        Object.Destroy(holder);
+        Dispose(holder);
         Cache[characterPrefab] = sprite;
         return sprite;
     }

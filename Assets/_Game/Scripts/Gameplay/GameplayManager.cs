@@ -87,6 +87,10 @@ public class GameplayManager : MonoBehaviour
     private int shelfSpaces;
     private bool frostCharm;
     private readonly List<Ingredient> parked = new List<Ingredient>();
+    private int upgradeBlessings;   // charges from the Queen's Blessing upgrade
+    private int blessingsUsed;      // beyond the upgrade's charges, free gift/wheel charges are spent
+    private RushDirector rush;      // only in Rush Hour: invents endless orders and crates
+    private int rushLaneDepth;
 
     public PuzzleLevel Level => level;
     public float ElapsedTime => timer;
@@ -114,20 +118,22 @@ public class GameplayManager : MonoBehaviour
         game = GameManager.Instance;
         if (game.CurrentLevel < 0) game.SetCurrentLevel(startLevelIndex);
         levelIndex = game.CurrentLevel;
-        level = game.GetLevel(levelIndex);
+        level = game.CurrentPuzzle; // the chosen level, or the Rush Hour / weekly event copy
         if (level == null)
         {
             Debug.LogError("GameplayManager: no level found. Check Resources/GameConfig and its LevelDatabase.", this);
             enabled = false;
             return;
         }
-        if (!level.Validate(out string msg))
+        if (game.Mode == RunMode.Rush) SetupRush(); // its crates and orders never run out
+        else if (!level.Validate(out string msg))
             Debug.LogWarning($"Level '{level.LevelName}' may not be winnable:\n{msg}", level);
 
         hud.Init(levelIndex, level, game.NextUnlockedLevel() >= 0);
         if (scenery != null) scenery.Apply(game.Config.Levels.WorldFor(levelIndex));
 
         orders = new OrderQueue(level.Orders, level.BowlSize);
+        if (rush != null) orders.Refill = rush.NextOrder; // before the bowls take their first orders
         BuildBowls();
         compost.Setup(level.CompostLimit, level.MaxLaps > 0, hopTime, hopHeight, level.MaxLaps);
         ApplyUpgrades(); // before the belt starts, so extra slots are in place
@@ -136,6 +142,43 @@ public class GameplayManager : MonoBehaviour
         RefreshOrders();
         game.SetState(GameState.Playing);
         WarnAboutFewerBowls();
+    }
+
+    /// <summary>
+    /// Rush Hour: the board comes from the base level, but the numbers come from the
+    /// ExtrasConfig, and the first orders and crates from a RushDirector. The director only
+    /// fills crates with food that orders will ask for, so the run is always fair.
+    /// </summary>
+    private void SetupRush()
+    {
+        ExtrasConfig x = game.Config.Extras;
+        var types = new List<IngredientType>();
+        foreach (IngredientType t in level.Orders)
+            if (t != null && !types.Contains(t)) types.Add(t);
+        if (types.Count == 0) return;
+
+        rush = new RushDirector(types, x.RushBowlSize, x.RushCrateSize, x.RushStartSpeed, x.RushSpeedPerMinute, x.RushMaxSpeed);
+        rushLaneDepth = x.RushLaneDepth;
+        var firstOrders = new List<IngredientType>();
+        for (int i = 0; i < x.RushOpenBowls; i++) firstOrders.Add(rush.NextOrder());
+        var firstLanes = new List<LaneData>();
+        int laneCount = Mathf.Clamp(level.Lanes.Count, 2, 4);
+        for (int l = 0; l < laneCount; l++)
+        {
+            var crates = new List<CrateData>();
+            for (int c = 0; c < rushLaneDepth; c++) crates.Add(new CrateData(rush.NextCrate(), false));
+            firstLanes.Add(new LaneData(crates));
+        }
+        level.SetupRush(x.RushLoopSlots, x.RushOpenBowls, x.RushBowlSize, x.RushStartSpeed, firstOrders, firstLanes);
+    }
+
+    /// <summary>Rush Hour, every frame: speed the belt up and keep every lane stocked.</summary>
+    private void UpdateRush()
+    {
+        conveyor.BeltSpeed = rush.SpeedAt(timer);
+        foreach (CrateLane lane in lanes)
+            if (lane.CrateCount < rushLaneDepth)
+                lane.Add(MakeCrate(new CrateData(rush.NextCrate(), false)), false);
     }
 
     /// <summary>
@@ -219,13 +262,17 @@ public class GameplayManager : MonoBehaviour
     {
         bowlsServed++;
         RefreshOrders();
-        if (gameOver || orders.Remaining > 0) return;
+        if (gameOver || rush != null || orders.Remaining > 0) return; // Rush Hour has no win
         foreach (Bowl b in activeBowls)
             if (!b.IsClosed) return;
         Win();
     }
 
-    private void RefreshOrders() => hud.SetOrders(bowlsServed, level.Orders.Count, orders.Peek(ordersPreview));
+    private void RefreshOrders()
+    {
+        if (rush != null) hud.SetRushScore(bowlsServed, game.RushBest, orders.Peek(ordersPreview));
+        else hud.SetOrders(bowlsServed, level.Orders.Count, orders.Peek(ordersPreview));
+    }
 
     // ---------- Jam check (fail 1) ----------
 
@@ -234,6 +281,7 @@ public class GameplayManager : MonoBehaviour
         if (gameOver) return;
         timer += Time.deltaTime;
         hud.SetTime(timer, level.TimeLimit);
+        if (rush != null) UpdateRush();
 
         // Time limit: every order must be served before the clock runs out.
         if (level.TimeLimit > 0f && timer >= level.TimeLimit)
@@ -311,6 +359,15 @@ public class GameplayManager : MonoBehaviour
     {
         EndLevel();
         GameEvents.RaiseLevelLost(reason);
+        if (rush != null)
+        {
+            // Rush Hour always ends this way: the score is the bowls filled.
+            int served = bowlsServed;
+            int pay = game.RecordRush(served);
+            bool wasBest = game.LastRushWasBest;
+            StartCoroutine(AfterDelay(loseScreenDelay, () => hud.ShowRushOver(served, game.RushBest, wasBest, pay)));
+            return;
+        }
         int coins = game.RecordLoss();
         StartCoroutine(AfterDelay(loseScreenDelay, () => hud.ShowLose(reason, message, coins)));
     }
@@ -341,15 +398,42 @@ public class GameplayManager : MonoBehaviour
         if (game.UpgradeLevel(UpgradeId.PixieHelper) > 0)
             PixieHelper.Create(path, conveyor, game.UpgradeValue(UpgradeId.PixieHelper), ingredientMaterial);
 
-        // Queen's Blessing: undo charges for this level.
-        blessingsLeft = Mathf.RoundToInt(game.UpgradeValue(UpgradeId.QueensBlessing));
-        hud.SetBlessings(game.UpgradeLevel(UpgradeId.QueensBlessing) > 0, blessingsLeft);
+        // Queen's Blessing: undo charges for this level, plus free ones from gifts and the wheel.
+        upgradeBlessings = Mathf.RoundToInt(game.UpgradeValue(UpgradeId.QueensBlessing));
+        blessingsLeft = upgradeBlessings + game.Extras.BonusBlessings;
+        hud.SetBlessings(blessingsLeft > 0 || game.UpgradeLevel(UpgradeId.QueensBlessing) > 0, blessingsLeft);
+
+        ApplyLooks();
 
         // Enchanted Shelf: spaces for parked food, and the Frost Charm at its top level.
         int shelfLevel = game.UpgradeLevel(UpgradeId.EnchantedShelf);
         shelfSpaces = Mathf.Min(Mathf.RoundToInt(game.UpgradeValue(UpgradeId.EnchantedShelf)), maxShelfSpaces);
         frostCharm = shelfLevel >= frostCharmLevel;
         hud.SetShelf(shelfLevel > 0, 0, shelfSpaces);
+    }
+
+    /// <summary>
+    /// Looks bought in the shop: a ribbon colour (instead of the Woven Ribbon colour) and an
+    /// outfit colour for Queen Mirabel. They change only how things look, never the rules.
+    /// </summary>
+    private void ApplyLooks()
+    {
+        ExtrasConfig.Look ribbonLook = game.Extras.Worn(ExtrasConfig.LookSlot.Ribbon);
+        if (ribbonLook != null && beltRenderer != null)
+        {
+            var block = new MaterialPropertyBlock();
+            beltRenderer.GetPropertyBlock(block);
+            block.SetColor("_BaseColor", ribbonLook.color);
+            beltRenderer.SetPropertyBlock(block);
+        }
+
+        ExtrasConfig.Look outfit = game.Extras.Worn(ExtrasConfig.LookSlot.Outfit);
+        if (outfit != null)
+        {
+            // Found once at the start (never in Update); the queen is optional art.
+            QueenMirabel queen = FindFirstObjectByType<QueenMirabel>();
+            if (queen != null) queen.SetOutfit(outfit.color, game.Config.Extras.OutfitStrength);
+        }
     }
 
     /// <summary>
@@ -372,6 +456,8 @@ public class GameplayManager : MonoBehaviour
         if (shortest != null) shortest.AddFront(MakeCrate(new CrateData(types, false)));
 
         blessingsLeft--;
+        blessingsUsed++;
+        if (blessingsUsed > upgradeBlessings) game.Extras.SpendBonusBlessing(); // a free charge was used
         hud.SetBlessings(true, blessingsLeft);
         GameEvents.RaiseBoosterUsed();
     }

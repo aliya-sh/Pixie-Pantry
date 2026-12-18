@@ -46,6 +46,12 @@ public class LoopConveyor : MonoBehaviour
     public int FreeSlots => Capacity - Used;
     public bool IsFull => OnLoop >= Capacity;
     public float LapTime => beltSpeed > 0f ? path.Length / beltSpeed : 0f;
+    /// <summary>Units per second. Rush Hour raises it while playing; levels set it once in Setup.</summary>
+    public float BeltSpeed
+    {
+        get => beltSpeed;
+        set => beltSpeed = Mathf.Max(0.1f, value);
+    }
     /// <summary>Seconds since food last entered or left the loop (used by the jam check).</summary>
     public float TimeSinceChange { get; private set; }
     public float FollowSpeed => followSpeed;

@@ -60,6 +60,10 @@ public class GameManager : MonoBehaviour
     public AudioManager Audio { get; private set; }
     /// <summary>The online daily challenge (lives on this same object).</summary>
     public DailyChallenge Daily { get; private set; }
+    /// <summary>Gift basket, wheel, stickers, recipes, looks and garden (lives on this same object).</summary>
+    public Extras Extras { get; private set; }
+    /// <summary>Normal level, Rush Hour or the weekly event.</summary>
+    public RunMode Mode { get; private set; } = RunMode.Normal;
     public GameState State { get; private set; } = GameState.Menu;
     /// <summary>Level to play next (index into the LevelDatabase). -1 = not chosen yet.</summary>
     public int CurrentLevel { get; private set; } = -1;
@@ -85,6 +89,8 @@ public class GameManager : MonoBehaviour
         Audio.Init(Config);
         Daily = gameObject.AddComponent<DailyChallenge>();
         Daily.Init(Config);
+        Extras = gameObject.AddComponent<Extras>();
+        Extras.Init(this, Config.Extras);
     }
 
     // ---------- state machine ----------
@@ -109,6 +115,12 @@ public class GameManager : MonoBehaviour
     public int LevelCount => Config != null && Config.Levels != null ? Config.Levels.Count : 0;
 
     public PuzzleLevel GetLevel(int index) => Config != null ? Config.Levels.Get(index) : null;
+
+    // Rush Hour and the weekly event play a temporary copy of a level (never saved).
+    private PuzzleLevel variant;
+
+    /// <summary>The level the game scene should build: the chosen level, or the Rush/weekly copy.</summary>
+    public PuzzleLevel CurrentPuzzle => Mode != RunMode.Normal && variant != null ? variant : GetLevel(CurrentLevel);
 
     public bool IsUnlocked(int index) => index >= 0 && index <= Save.highestUnlocked;
 
@@ -192,13 +204,16 @@ public class GameManager : MonoBehaviour
     /// </summary>
     public int RecordWin(int levelIndex, int stars, float time, int bowlsServed)
     {
+        if (Mode == RunMode.Weekly) return RecordWeeklyWin(stars, bowlsServed);
+
         // Daily challenge: checked BEFORE the next level unlocks, because unlocking changes
         // which level is today's (it depends on how many levels are open).
         bool dailyWin = levelIndex == DailyLevel && !DailyDoneToday && stars >= Daily.MinStars;
 
         RewardSettings r = Config.Rewards;
         float coins = r.WinCoins + r.CoinsPerStar * stars
-                      + UpgradeValue(UpgradeId.BowlCharms) * bowlsServed;
+                      + UpgradeValue(UpgradeId.BowlCharms) * bowlsServed
+                      + Extras.GardenBonus; // every plant in the Pixie Garden adds a little
         int earned = ApplySpoon(coins);
 
         if (levelIndex >= 0 && levelIndex < Save.bestStars.Length)
@@ -216,6 +231,8 @@ public class GameManager : MonoBehaviour
             LastDailyBonus = Daily.BonusCoins;
             AddCoins(LastDailyBonus);          // saves too
         }
+        Extras.RecordWin(stars, GetLevel(levelIndex) != null && GetLevel(levelIndex).MaxLaps > 0, earned + LastDailyBonus);
+        SaveSystem.Save();
         SetState(GameState.Won);
         // The bonus is not in LastRunCoins, so the 2x ad doubles only the run's own coins.
         return earned + LastDailyBonus;
@@ -233,6 +250,7 @@ public class GameManager : MonoBehaviour
     {
         int earned = ApplySpoon(Config.Rewards.LoseCoins);
         FinishRun(earned);
+        Extras.RecordCoins(earned);
         SetState(GameState.Lost);
         return earned;
     }
@@ -268,15 +286,115 @@ public class GameManager : MonoBehaviour
     /// <summary>Starts a level. Time.timeScale goes back to 1 first, or the new scene would be frozen.</summary>
     public void PlayLevel(int index)
     {
+        Mode = RunMode.Normal;
+        variant = null;
         CurrentLevel = Mathf.Clamp(index, 0, Mathf.Max(0, LevelCount - 1));
+        StartRun();
+    }
+
+    private void StartRun()
+    {
+        Extras.StartRun();
         LoadScene(Config.GameScene, GameState.Playing);
     }
 
-    public void RestartLevel() => PlayLevel(CurrentLevel);
+    /// <summary>Plays the same run again: the same level, or the same mode.</summary>
+    public void RestartLevel()
+    {
+        if (Mode == RunMode.Rush) PlayRush();
+        else if (Mode == RunMode.Weekly) PlayWeekly();
+        else PlayLevel(CurrentLevel);
+    }
 
-    /// <summary>The next level if it is unlocked, otherwise -1.</summary>
+    // ---------- Rush Hour (endless) ----------
+
+    /// <summary>Levels cleared so far (the highest unlocked level is the first one not cleared).</summary>
+    public int LevelsCleared => Save.highestUnlocked;
+
+    public bool RushUnlocked => LevelsCleared >= Config.Extras.RushUnlockAfter;
+    public int RushBest => Save.rushBest;
+
+    /// <summary>
+    /// Starts Rush Hour: a copy of the base level with the Rush numbers. Its first orders
+    /// and crates come from a RushDirector, which the GameplayManager creates.
+    /// </summary>
+    public void PlayRush()
+    {
+        ExtrasConfig x = Config.Extras;
+        PuzzleLevel baseLevel = GetLevel(x.RushBaseLevel);
+        if (baseLevel == null) return;
+        variant = baseLevel.MakeVariant("Rush Hour", "Orders never stop and the ribbon speeds up. How many bowls can you fill?",
+            "Rush", new Color(0.96f, 0.45f, 0.35f));
+        Mode = RunMode.Rush;
+        CurrentLevel = x.RushBaseLevel; // the world look and board come from the base level
+        StartRun();
+    }
+
+    /// <summary>A Rush run ended: pays per bowl, keeps the best score. Returns the coins.</summary>
+    public int RecordRush(int bowls)
+    {
+        int earned = ApplySpoon(bowls * Config.Extras.RushCoinsPerBowl);
+        LastRushWasBest = bowls > Save.rushBest;
+        if (LastRushWasBest) Save.rushBest = bowls;
+        Extras.RecordRush(bowls);
+        Extras.RecordCoins(earned);
+        FinishRun(earned);
+        SetState(GameState.Lost);
+        return earned;
+    }
+
+    public bool LastRushWasBest { get; private set; }
+
+    // ---------- weekly event ----------
+
+    public bool WeeklyUnlocked => LevelsCleared >= Config.Extras.WeeklyUnlockAfter && Config.Extras.WeeklyTwists.Count > 0;
+
+    /// <summary>This week's twist (it changes every 7 days).</summary>
+    public ExtrasConfig.WeeklyTwist WeeklyTwist =>
+        Config.Extras.WeeklyTwists[global::Extras.ThisWeek % Config.Extras.WeeklyTwists.Count];
+
+    /// <summary>This week's level: one the player has already cleared, picked by the week number.</summary>
+    public int WeeklyLevel => LevelsCleared > 0 ? (global::Extras.ThisWeek * 3) % LevelsCleared : 0;
+
+    public bool WeeklyDone => Save.weeklyClaimedWeek == global::Extras.ThisWeek;
+
+    public void PlayWeekly()
+    {
+        ExtrasConfig.WeeklyTwist twist = WeeklyTwist;
+        int index = WeeklyLevel;
+        PuzzleLevel baseLevel = GetLevel(index);
+        if (baseLevel == null) return;
+        variant = baseLevel.MakeVariant($"{twist.title}: {baseLevel.LevelName}", twist.rule, "Event", twist.color);
+        variant.ApplyTwist(twist.speedScale, twist.slotChange, twist.wiltLaps);
+        Mode = RunMode.Weekly;
+        CurrentLevel = index;
+        StartRun();
+    }
+
+    /// <summary>A won weekly event: normal coins, plus the weekly bonus the first time this week.</summary>
+    private int RecordWeeklyWin(int stars, int bowlsServed)
+    {
+        RewardSettings r = Config.Rewards;
+        int earned = ApplySpoon(r.WinCoins + r.CoinsPerStar * stars + UpgradeValue(UpgradeId.BowlCharms) * bowlsServed
+                                 + Extras.GardenBonus);
+        FinishRun(earned);
+        if (!WeeklyDone)
+        {
+            Save.weeklyClaimedWeek = global::Extras.ThisWeek;
+            LastDailyBonus = Config.Extras.WeeklyBonusCoins; // shown like the daily bonus on the win screen
+            AddCoins(LastDailyBonus);
+            Extras.RecordWeeklyWin();
+        }
+        Extras.RecordWin(stars, CurrentPuzzle != null && CurrentPuzzle.MaxLaps > 0, earned + LastDailyBonus);
+        SaveSystem.Save();
+        SetState(GameState.Won);
+        return earned + LastDailyBonus;
+    }
+
+    /// <summary>The next level if it is unlocked, otherwise -1 (always -1 in Rush and events).</summary>
     public int NextUnlockedLevel()
     {
+        if (Mode != RunMode.Normal) return -1;
         int next = CurrentLevel + 1;
         return next < LevelCount && IsUnlocked(next) ? next : -1;
     }

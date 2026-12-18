@@ -121,7 +121,8 @@ public static class PixieGreyboxBuilder
             return;
         }
         // A4: upgrades, shop catalog and the GameConfig the GameManager loads from Resources.
-        PixieProgressionBuilder.Build(database, PixieUIBuilder.BuildTheme());
+        GameConfig config = PixieProgressionBuilder.Build(database, PixieUIBuilder.BuildTheme());
+        BuildExtras(config);
         BuildWorld(database, mats);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
@@ -368,6 +369,35 @@ public static class PixieGreyboxBuilder
         }
         so.ApplyModifiedPropertiesWithoutUndo();
         return db;
+    }
+
+    // ---------- Extras (gift basket, wheel, stickers, recipes, looks, garden, modes) ----------
+
+    private const string ExtrasPath = Root + "/Data/ExtrasConfig.asset";
+
+    /// <summary>
+    /// Creates the ExtrasConfig once (its defaults are written in ExtrasConfig.cs, so Inspector
+    /// tuning survives rebuilds), fills each empty garden model from its file name, and links
+    /// it into the GameConfig.
+    /// </summary>
+    private static void BuildExtras(GameConfig config)
+    {
+        ExtrasConfig extras = LoadOrCreate<ExtrasConfig>(ExtrasPath, out _);
+        foreach (ExtrasConfig.GardenItem item in extras.Garden)
+            if (item.model == null && !string.IsNullOrEmpty(item.modelName)) item.model = FindModel(item.modelName);
+        EditorUtility.SetDirty(extras);
+
+        if (config != null)
+        {
+            var so = new SerializedObject(config);
+            SerializedProperty field = Prop(so, "extras");
+            if (field != null && field.objectReferenceValue == null)
+            {
+                field.objectReferenceValue = extras;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+        }
+        AssetDatabase.SaveAssets();
     }
 
     // ---------- Worlds (final project) ----------

@@ -1,0 +1,343 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 90ba67374b011b64f9db0c5746b69fd3, type: 3}
+  m_Name: ExtrasConfig
+  m_EditorClassIdentifier: Assembly-CSharp::ExtrasConfig
+  giftDays:
+  - coins: 20
+    blessings: 0
+  - coins: 30
+    blessings: 0
+  - coins: 40
+    blessings: 0
+  - coins: 0
+    blessings: 1
+  - coins: 60
+    blessings: 0
+  - coins: 80
+    blessings: 0
+  - coins: 150
+    blessings: 2
+  wheelPrizes:
+  - label: 10
+    coins: 10
+    blessings: 0
+    weight: 3
+    color: {r: 1, g: 0.8, b: 0.86, a: 1}
+  - label: 25
+    coins: 25
+    blessings: 0
+    weight: 2.5
+    color: {r: 0.8, g: 0.9, b: 1, a: 1}
+  - label: Bless
+    coins: 0
+    blessings: 1
+    weight: 1.5
+    color: {r: 0.86, g: 0.78, b: 1, a: 1}
+  - label: 50
+    coins: 50
+    blessings: 0
+    weight: 1.5
+    color: {r: 1, g: 0.93, b: 0.7, a: 1}
+  - label: 15
+    coins: 15
+    blessings: 0
+    weight: 3
+    color: {r: 0.82, g: 0.95, b: 0.8, a: 1}
+  - label: Bless x2
+    coins: 0
+    blessings: 2
+    weight: 0.7
+    color: {r: 0.95, g: 0.8, b: 1, a: 1}
+  - label: 100
+    coins: 100
+    blessings: 0
+    weight: 0.6
+    color: {r: 1, g: 0.85, b: 0.55, a: 1}
+  - label: 30
+    coins: 30
+    blessings: 0
+    weight: 2
+    color: {r: 0.8, g: 0.95, b: 0.95, a: 1}
+  spinTime: 3.2
+  spinTurns: 5
+  stickers:
+  - id: first_win
+    title: First Feast
+    description: Win your first level.
+    stat: 2
+    target: 1
+    coins: 20
+  - id: ten_wins
+    title: Busy Kitchen
+    description: Win 10 levels.
+    stat: 2
+    target: 10
+    coins: 60
+  - id: perfect
+    title: Perfect Plate
+    description: Win a level with 3 stars.
+    stat: 3
+    target: 1
+    coins: 30
+  - id: perfect10
+    title: Star Chef
+    description: Win 10 levels with 3 stars.
+    stat: 3
+    target: 10
+    coins: 100
+  - id: food100
+    title: Snack Sorter
+    description: Serve 100 pieces of food.
+    stat: 0
+    target: 100
+    coins: 40
+  - id: food1000
+    title: Pantry Master
+    description: Serve 1000 pieces of food.
+    stat: 0
+    target: 1000
+    coins: 150
+  - id: bowls50
+    title: Bowl Buddy
+    description: Fill 50 bowls.
+    stat: 1
+    target: 50
+    coins: 50
+  - id: fresh
+    title: Fresh as Dew
+    description: Win a Freshness level with nothing wilted.
+    stat: 4
+    target: 1
+    coins: 40
+  - id: booster10
+    title: Little Helper
+    description: Use the Shelf or a Blessing 10 times.
+    stat: 5
+    target: 10
+    coins: 40
+  - id: coins1000
+    title: Piggy Bank
+    description: Earn 1000 coins in total.
+    stat: 6
+    target: 1000
+    coins: 80
+  - id: rush20
+    title: Rush Runner
+    description: Serve 20 bowls in one Rush Hour.
+    stat: 10
+    target: 20
+    coins: 80
+  - id: rush50
+    title: Rush Legend
+    description: Serve 50 bowls in one Rush Hour.
+    stat: 10
+    target: 50
+    coins: 200
+  - id: spins7
+    title: Lucky Pixie
+    description: Spin the Fortune Wheel 7 times.
+    stat: 7
+    target: 7
+    coins: 40
+  - id: gifts7
+    title: Loyal Friend
+    description: Open 7 daily gift baskets.
+    stat: 8
+    target: 7
+    coins: 60
+  - id: garden5
+    title: Green Thumb
+    description: Plant 5 things in the Pixie Garden.
+    stat: 9
+    target: 5
+    coins: 60
+  - id: looks3
+    title: Fashion Fairy
+    description: Own 3 Looks.
+    stat: 11
+    target: 3
+    coins: 50
+  - id: weekly
+    title: Event Star
+    description: Win a weekly event.
+    stat: 12
+    target: 1
+    coins: 50
+  recipeMilestones: 0a0000003200000096000000
+  recipes:
+  - ingredient: Strawberry
+    title: Strawberry Dew Tart
+    story: Baked at sunrise, when the dew still sits on the berries.
+  - ingredient: Blueberry
+    title: Moonberry Muffins
+    story: Queen Mirabel's favourite. She hides one in her hat for later.
+  - ingredient: Lemon
+    title: Sunny Lemon Fizz
+    story: One sip and your wings tingle for an hour.
+  - ingredient: Pear
+    title: Honey Pear Crumble
+    story: The bees of Honeybee Orchard insist on sharing.
+  - ingredient: Mushroom
+    title: Toadstool Soup
+    story: Warm, cosy and only a tiny bit magical.
+  - ingredient: Carrot
+    title: Bunny Carrot Cake
+    story: The garden rabbits trade their best carrots for a slice.
+  - ingredient: Grapes
+    title: Starlight Grape Jelly
+    story: It glows faintly in the dark pantry.
+  - ingredient: Cupcake
+    title: Royal Cupcake Tower
+    story: Served only at the Queen's Feast. Very wobbly.
+  looks:
+  - id: ribbon_mint
+    name: Mint Ribbon
+    slot: 0
+    color: {r: 0.62, g: 0.9, b: 0.78, a: 1}
+    cost: 80
+  - id: ribbon_sky
+    name: Sky Ribbon
+    slot: 0
+    color: {r: 0.62, g: 0.8, b: 0.98, a: 1}
+    cost: 80
+  - id: ribbon_lilac
+    name: Lilac Ribbon
+    slot: 0
+    color: {r: 0.78, g: 0.66, b: 0.95, a: 1}
+    cost: 120
+  - id: ribbon_rainbow
+    name: Sunset Ribbon
+    slot: 0
+    color: {r: 1, g: 0.66, b: 0.45, a: 1}
+    cost: 200
+  - id: outfit_rose
+    name: Rose Gown
+    slot: 1
+    color: {r: 0.98, g: 0.55, b: 0.7, a: 1}
+    cost: 100
+  - id: outfit_frost
+    name: Frost Gown
+    slot: 1
+    color: {r: 0.6, g: 0.85, b: 1, a: 1}
+    cost: 100
+  - id: outfit_gold
+    name: Golden Gown
+    slot: 1
+    color: {r: 1, g: 0.82, b: 0.35, a: 1}
+    cost: 180
+  - id: outfit_night
+    name: Starry Night Gown
+    slot: 1
+    color: {r: 0.35, g: 0.32, b: 0.62, a: 1}
+    cost: 250
+  outfitStrength: 0.5
+  garden:
+  - id: tree_a
+    name: Round Tree
+    modelName: tree_single_A
+    model: {fileID: 919132149155446097, guid: d2054438ee83b254ab7678eed8ab47c6, type: 3}
+    cost: 60
+  - id: pumpkin
+    name: Pumpkin
+    modelName: pumpkin_orange
+    model: {fileID: 919132149155446097, guid: 2b7ff68cd7641924abac2890cd010c7c, type: 3}
+    cost: 60
+  - id: tree_b
+    name: Tall Tree
+    modelName: tree_single_B
+    model: {fileID: 919132149155446097, guid: f0c9d4c2b2d6c07469f7d5c623cd0f52, type: 3}
+    cost: 80
+  - id: lantern
+    name: Lantern
+    modelName: lantern_standing
+    model: {fileID: 919132149155446097, guid: 0c1f41929e5b32e4dbb8f8cc5359a41d, type: 3}
+    cost: 90
+  - id: barrel
+    name: Rain Barrel
+    modelName: barrel
+    model: {fileID: 919132149155446097, guid: 18b92147d04a4ab4e88b6f8c8577c955, type: 3}
+    cost: 90
+  - id: wheelbarrow
+    name: Wheelbarrow
+    modelName: wheelbarrow
+    model: {fileID: 919132149155446097, guid: af72c9cf8f2a1e947b41ed65b672190f, type: 3}
+    cost: 120
+  - id: candles
+    name: Candles
+    modelName: candle_triple
+    model: {fileID: 919132149155446097, guid: 4d0b10332219ba54b9fe23ac492db14c, type: 3}
+    cost: 120
+  - id: pine
+    name: Golden Pine
+    modelName: tree_pine_yellow_medium
+    model: {fileID: 919132149155446097, guid: 35fa2bee9b26bee4e9dcbe935e87d702, type: 3}
+    cost: 150
+  - id: table
+    name: Tea Table
+    modelName: table_round_A_decorated
+    model: {fileID: 919132149155446097, guid: 1ddca980cb55e694a8317c6fe4f61cc7, type: 3}
+    cost: 180
+  - id: flag
+    name: Royal Flag
+    modelName: flag_red
+    model: {fileID: 919132149155446097, guid: f40dc4c1e44ec7c4ab150a9d92bbf096, type: 3}
+    cost: 200
+  - id: windmill
+    name: Windmill
+    modelName: building_windmill_blue
+    model: {fileID: 919132149155446097, guid: 1079c7a0f9cf5744fb7b7fbc0626ad49, type: 3}
+    cost: 300
+  - id: castle
+    name: Tiny Castle
+    modelName: building_castle_red
+    model: {fileID: 919132149155446097, guid: a4f12a12ab0175b4cb8752c25bd50a85, type: 3}
+    cost: 500
+  gardenCoinsPerPlant: 2
+  rushBaseLevel: 1
+  rushLoopSlots: 10
+  rushOpenBowls: 3
+  rushBowlSize: 3
+  rushStartSpeed: 2.6
+  rushSpeedPerMinute: 0.8
+  rushMaxSpeed: 6
+  rushCrateSize: 3
+  rushLaneDepth: 2
+  rushCoinsPerBowl: 3
+  rushUnlockAfter: 3
+  weeklyTwists:
+  - title: Zoomy Week
+    rule: The ribbon runs 25% faster!
+    speedScale: 1.25
+    slotChange: 0
+    wiltLaps: 0
+    color: {r: 0.96, g: 0.52, b: 0.62, a: 1}
+  - title: Frost Week
+    rule: Food wilts after 4 laps.
+    speedScale: 1
+    slotChange: 0
+    wiltLaps: 4
+    color: {r: 0.45, g: 0.7, b: 0.95, a: 1}
+  - title: Snug Week
+    rule: One slot less on the ribbon.
+    speedScale: 1
+    slotChange: -1
+    wiltLaps: 0
+    color: {r: 0.62, g: 0.45, b: 0.85, a: 1}
+  - title: Moon Week
+    rule: Faster ribbon and wilting food!
+    speedScale: 1.15
+    slotChange: 0
+    wiltLaps: 5
+    color: {r: 0.35, g: 0.38, b: 0.7, a: 1}
+  weeklyBonusCoins: 120
+  weeklyUnlockAfter: 2

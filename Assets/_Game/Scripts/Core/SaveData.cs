@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -20,6 +21,31 @@ public class SaveData
     public int[] upgradeLevels = new int[0];
     [Tooltip("Server day number of the last daily challenge bonus (0 = never). One bonus per day.")]
     public int dailyClaimedDay;
+
+    [Header("Extras (gift basket, wheel, stickers, recipes, looks, garden, modes)")]
+    // Lists of strings and ints: JsonUtility saves List<T> fine, and ids (not indexes)
+    // keep old saves valid when items are added to the ExtrasConfig later.
+    [Tooltip("Device day number of the last gift basket (0 = never).")]
+    public int giftDay;
+    [Tooltip("Baskets opened in the current run of days (0-6).")]
+    public int giftStreak;
+    public int wheelFreeDay;
+    public int wheelAdDay;
+    [Tooltip("Free Queen's Blessing charges from gifts and the wheel.")]
+    public int bonusBlessings;
+    [Tooltip("Counters for the Sticker Book, indexed by StatId.")]
+    public List<int> stats = new List<int>();
+    public List<string> stickersClaimed = new List<string>();
+    [Tooltip("Recipe Book: food name and how many were served (same order in both lists).")]
+    public List<string> recipeNames = new List<string>();
+    public List<int> recipeCounts = new List<int>();
+    public List<string> looksOwned = new List<string>();
+    public string ribbonLook = "";
+    public string outfitLook = "";
+    public List<string> gardenOwned = new List<string>();
+    public int rushBest;
+    [Tooltip("Week number whose weekly event bonus was paid (0 = never).")]
+    public int weeklyClaimedWeek;
 
     [Header("Settings")]
     // An older save has none of the newer fields below; JsonUtility then keeps the default

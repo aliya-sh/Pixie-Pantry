@@ -31,7 +31,25 @@ public static class PixieDebugMenu
         else Debug.Log("Pixie Pantry: start a level first.");
     }
 
+    /// <summary>Pretends a day has passed, so the gift basket and the free wheel spin can be tested again.</summary>
+    [MenuItem("Pixie Pantry/Debug/New Day (gift + wheel)")]
+    private static void NewDay()
+    {
+        SaveData save = SaveSystem.Data;
+        if (save.giftDay == Extras.Today) save.giftDay = Extras.Today - 1; // keeps the streak going
+        save.wheelFreeDay = 0;
+        save.wheelAdDay = 0;
+        SaveSystem.Save();
+        GameManager.Instance.Extras.NotifyChanged();
+        Debug.Log("Pixie Pantry: a new day: the gift basket and the wheel are ready again.");
+    }
+
+    [MenuItem("Pixie Pantry/Debug/Add 1000 Coins")]
+    private static void AddCoins() => GameManager.Instance.AddCoins(1000);
+
     [MenuItem("Pixie Pantry/Debug/Win Level Now", true)]
     [MenuItem("Pixie Pantry/Debug/Lose Level Now", true)]
+    [MenuItem("Pixie Pantry/Debug/New Day (gift + wheel)", true)]
+    [MenuItem("Pixie Pantry/Debug/Add 1000 Coins", true)]
     private static bool InPlayMode() => Application.isPlaying;
 }
