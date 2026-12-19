@@ -29,6 +29,11 @@ public static class DeviceSettings
         // Frame rate: vSync would override targetFrameRate on PC, so turn it off.
         QualitySettings.vSyncCount = 0;
         Application.targetFrameRate = save.targetFps <= 30 ? 30 : 60;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        // In a browser the page's own refresh (requestAnimationFrame) should pace the game;
+        // a fixed target makes Unity use a timer instead, which stutters.
+        Application.targetFrameRate = -1;
+#endif
 
         int wanted = Mathf.Clamp(save.graphicsQuality, 0, QualityNames.Length - 1);
         int level = HasQualityLevels ? QualityIndex(QualityNames[wanted]) : -1;

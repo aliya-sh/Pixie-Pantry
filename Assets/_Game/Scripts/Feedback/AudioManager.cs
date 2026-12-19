@@ -97,16 +97,20 @@ public class AudioManager : MonoBehaviour
     {
         GameManager gm = GameManager.Instance;
         // "Effective" = 0 while muted; the slider keeps its value for when it is unmuted.
-        if (mixer != null)
+        // The browser (WebGL) build has no AudioMixer support, so there the volumes are set
+        // on the sources instead, like when no mixer is assigned.
+        if (mixer != null && Application.platform != RuntimePlatform.WebGLPlayer)
         {
             mixer.SetFloat(MusicParam, ToDecibels(gm.EffectiveMusicVolume));
             mixer.SetFloat(SfxParam, ToDecibels(gm.EffectiveSfxVolume));
         }
         else
         {
-            // No mixer assigned yet: fall back to the sources' own volume.
-            music.volume = gm.EffectiveMusicVolume;
-            AudioListener.volume = Mathf.Max(gm.EffectiveSfxVolume, 0.0001f);
+            // No mixer: the listener volume sets the sound effects, and the music source is
+            // divided by it again so the music slider still works on its own.
+            float listener = Mathf.Max(gm.EffectiveSfxVolume, 0.0001f);
+            AudioListener.volume = listener;
+            music.volume = Mathf.Clamp01(gm.EffectiveMusicVolume / listener);
         }
     }
 

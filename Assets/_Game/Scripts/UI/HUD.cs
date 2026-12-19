@@ -629,6 +629,7 @@ public class HUD : MonoBehaviour
         Button quit = UIFactory.Button("Quit", face, "Quit game", ButtonStyle.Light, UISprites.Close);
         UIFactory.Place((RectTransform)quit.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, top - 590f), new Vector2(540f, theme.ButtonHeight));
         quit.onClick.AddListener(GameManager.Instance.QuitGame); // progress is saved first
+        quit.gameObject.SetActive(GameManager.CanQuit); // no Quit in a browser (WebGL)
 
         pausePanel.HideInstant();
     }

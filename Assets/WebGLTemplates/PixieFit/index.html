@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no">
+  <title>{{{ PRODUCT_NAME }}}</title>
+  <style>
+    /* The game is portrait 9:16. The canvas fills the window's height (or width on a
+       narrow phone) and keeps that shape, so nothing scrolls and nothing is cut off. */
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #cdbde9; }
+    body { display: flex; align-items: center; justify-content: center; }
+    #unity-canvas { height: min(100vh, calc(100vw * 16 / 9)); width: auto; aspect-ratio: 9 / 16; display: block; background: #cdbde9; }
+    #loading { position: absolute; font: 600 22px sans-serif; color: #3a2a5c; }
+    #bar { width: 240px; height: 14px; margin-top: 10px; border-radius: 7px; background: #fff; overflow: hidden; }
+    #fill { width: 0; height: 100%; background: #e86f9b; }
+  </style>
+</head>
+<body>
+  <canvas id="unity-canvas" tabindex="-1"></canvas>
+  <div id="loading">Loading Pixie Pantry...<div id="bar"><div id="fill"></div></div></div>
+  <script src="Build/{{{ LOADER_FILENAME }}}"></script>
+  <script>
+    createUnityInstance(document.querySelector("#unity-canvas"), {
+      dataUrl: "Build/{{{ DATA_FILENAME }}}",
+      frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
+      codeUrl: "Build/{{{ CODE_FILENAME }}}",
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+      productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+      productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+      matchWebGLToCanvasSize: true,
+    }, (p) => { document.querySelector("#fill").style.width = (100 * p) + "%"; })
+    .then(() => document.querySelector("#loading").remove())
+    .catch((m) => alert(m));
+  </script>
+</body>
+</html>

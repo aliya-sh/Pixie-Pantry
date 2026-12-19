@@ -389,8 +389,14 @@ public partial class MenuUI : MonoBehaviour
         // bottom with the same gap.
         float step = theme.MenuButtonSize.y + theme.MenuButtonGap;
         float y = menuButtonsBottom;
-        MainButton(root, "Quit", theme.QuitPlank, ButtonStyle.Light, UISprites.Close, y, game.QuitGame);
-        MainButton(root, "Settings", theme.SettingsPlank, ButtonStyle.Light, UISprites.Gear, y += step, () => Show(MenuScreen.Settings));
+        // A web page cannot close itself (Application.Quit does nothing in a browser), so the
+        // WebGL build has no Quit button and the other three move down one place.
+        if (GameManager.CanQuit)
+        {
+            MainButton(root, "Quit", theme.QuitPlank, ButtonStyle.Light, UISprites.Close, y, game.QuitGame);
+            y += step;
+        }
+        MainButton(root, "Settings", theme.SettingsPlank, ButtonStyle.Light, UISprites.Gear, y, () => Show(MenuScreen.Settings));
         MainButton(root, "Shop", theme.ShopPlank, ButtonStyle.Gold, UISprites.Bag, y += step, () => Show(MenuScreen.Shop));
         MainButton(root, "Play", theme.PlayPlank, ButtonStyle.Primary, UISprites.Play, y += step, () => Show(MenuScreen.LevelSelect));
 

@@ -38,6 +38,32 @@ public static class PixieBuildTools
         return Build(BuildTarget.StandaloneWindows64, "Builds/Windows/PixiePantry.exe", reveal);
     }
 
+    [MenuItem("Pixie Pantry/Build/WebGL (browser)")]
+    public static void BuildWebGL() => BuildWebGL(true);
+
+    /// <summary>
+    /// A WebGL build plays in a web browser (itch.io, GitHub Pages...). Gzip with the
+    /// decompression fallback works on any web host, even one that does not send the
+    /// "Content-Encoding: gzip" header. The page template scales the portrait game to fit the window.
+    /// </summary>
+    private static bool BuildWebGL(bool reveal)
+    {
+        if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.WebGL, BuildTarget.WebGL))
+        {
+            EditorUtility.DisplayDialog("WebGL", "WebGL Build Support is not installed.\n\n" +
+                "Unity Hub > Installs > this Unity version > Add modules > WebGL Build Support, then try again.", "OK");
+            return false;
+        }
+        ApplyCommonSettings();
+        PlayerSettings.defaultWebScreenWidth = WindowWidth;
+        PlayerSettings.defaultWebScreenHeight = WindowHeight;
+        PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
+        PlayerSettings.WebGL.decompressionFallback = true;
+        PlayerSettings.WebGL.dataCaching = true;
+        PlayerSettings.WebGL.template = "PROJECT:PixieFit"; // Assets/WebGLTemplates/PixieFit: fits 9:16 to the window
+        return Build(BuildTarget.WebGL, "Builds/WebGL", reveal);
+    }
+
     [MenuItem("Pixie Pantry/Build/Android (.apk)")]
     public static void BuildAndroid() => BuildAndroid(true);
 
@@ -131,8 +157,9 @@ public static class PixieBuildTools
             EditorUtility.DisplayDialog("Build", "No scenes in Build Settings. Run Pixie Pantry > Build Scene first.", "OK");
             return false;
         }
-        // iOS builds into a folder (the Xcode project); the others into a file inside one.
-        Directory.CreateDirectory(target == BuildTarget.iOS ? path : Path.GetDirectoryName(path));
+        // iOS (the Xcode project) and WebGL (a web page) build into a folder; the others into a file inside one.
+        bool folderBuild = target == BuildTarget.iOS || target == BuildTarget.WebGL;
+        Directory.CreateDirectory(folderBuild ? path : Path.GetDirectoryName(path));
         BuildReport report = BuildPipeline.BuildPlayer(scenes, path, target, options);
         if (report.summary.result == BuildResult.Succeeded)
         {

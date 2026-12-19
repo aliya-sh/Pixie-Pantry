@@ -416,6 +416,9 @@ public class GameManager : MonoBehaviour
     /// Closes the game (Quit buttons). Progress is saved first. Application.Quit does
     /// nothing in the Editor, so there it stops Play mode instead.
     /// </summary>
+    /// <summary>False in the WebGL build: a browser tab cannot be closed by the game.</summary>
+    public static bool CanQuit => Application.platform != RuntimePlatform.WebGLPlayer;
+
     public void QuitGame()
     {
         SaveSystem.Save();
