@@ -37,6 +37,12 @@ public static class DeviceSettings
 
         int wanted = Mathf.Clamp(save.graphicsQuality, 0, QualityNames.Length - 1);
         int level = HasQualityLevels ? QualityIndex(QualityNames[wanted]) : -1;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        // A browser on a computer starts on the phone level (Medium: 80 % resolution, hard
+        // low-resolution shadows), which looks blocky on a big screen. Use the Windows
+        // build's "PC" level there instead, so the web version looks the same as Windows.
+        if (!Application.isMobilePlatform) level = QualityIndex("PC");
+#endif
         if (level >= 0 && level != QualitySettings.GetQualityLevel())
             QualitySettings.SetQualityLevel(level, true); // true = also apply the expensive changes
         QualitySettings.vSyncCount = 0; // each quality level carries its own vSync setting

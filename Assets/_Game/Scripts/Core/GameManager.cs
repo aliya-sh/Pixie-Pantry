@@ -85,6 +85,16 @@ public class GameManager : MonoBehaviour
             return;
         }
         Save.EnsureSize(LevelCount, System.Enum.GetValues(typeof(UpgradeId)).Length);
+        // The unlock mark can never pass the last level, so a save made when the game had 25
+        // levels stops at Level 25 even after it was won. If the last unlocked level has
+        // stars and new levels were added since, open the next one.
+        int top = Save.highestUnlocked;
+        if (top + 1 < LevelCount && top < Save.bestStars.Length && Save.bestStars[top] > 0)
+        {
+            Save.highestUnlocked = top + 1;
+            Save.EnsureSize(LevelCount, System.Enum.GetValues(typeof(UpgradeId)).Length);
+            SaveSystem.Save();
+        }
         Audio = gameObject.AddComponent<AudioManager>();
         Audio.Init(Config);
         Daily = gameObject.AddComponent<DailyChallenge>();
@@ -112,7 +122,8 @@ public class GameManager : MonoBehaviour
 
     // ---------- levels ----------
 
-    public int LevelCount => Config != null && Config.Levels != null ? Config.Levels.Count : 0;
+    /// <summary>Levels in Level Select. In endless mode this grows by one with every new unlock.</summary>
+    public int LevelCount => Config != null && Config.Levels != null ? Config.Levels.PlayableCount(Save.highestUnlocked) : 0;
 
     public PuzzleLevel GetLevel(int index) => Config != null ? Config.Levels.Get(index) : null;
 
@@ -223,6 +234,8 @@ public class GameManager : MonoBehaviour
             if (best <= 0f || time < best) Save.bestTimes[levelIndex] = time;
         }
         Save.highestUnlocked = Mathf.Clamp(Mathf.Max(Save.highestUnlocked, levelIndex + 1), 0, LevelCount - 1);
+        // endless mode: the unlock above made the list one longer, so the save needs room for it
+        Save.EnsureSize(LevelCount, System.Enum.GetValues(typeof(UpgradeId)).Length);
 
         FinishRun(earned);
         if (dailyWin)
@@ -241,7 +254,9 @@ public class GameManager : MonoBehaviour
     /// <summary>Testing only (Pixie Pantry > Debug menu): opens every level so late ones can be checked.</summary>
     public void UnlockAllLevels()
     {
-        Save.highestUnlocked = Mathf.Max(0, LevelCount - 1);
+        // the hand-made levels only: in endless mode LevelCount grows with every unlock
+        Save.highestUnlocked = Mathf.Max(Save.highestUnlocked, Config.Levels.Count - 1);
+        Save.EnsureSize(LevelCount, System.Enum.GetValues(typeof(UpgradeId)).Length);
         SaveSystem.Save();
     }
 
@@ -412,19 +427,26 @@ public class GameManager : MonoBehaviour
             RestartLevel(); // menu scene missing: keep playing instead of failing
     }
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+    // Assets/_Game/Plugins/WebGL/PixieQuit.jslib: shows a "thanks for playing" page.
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    private static extern void PixieShowQuitPage();
+#endif
+
     /// <summary>
     /// Closes the game (Quit buttons). Progress is saved first. Application.Quit does
-    /// nothing in the Editor, so there it stops Play mode instead.
+    /// nothing in the Editor, so there it stops Play mode instead. A browser tab cannot be
+    /// closed by the game, so the web build stops and shows a "you can close this tab" page.
     /// </summary>
-    /// <summary>False in the WebGL build: a browser tab cannot be closed by the game.</summary>
-    public static bool CanQuit => Application.platform != RuntimePlatform.WebGLPlayer;
-
     public void QuitGame()
     {
         SaveSystem.Save();
         Time.timeScale = 1f;
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
+#elif UNITY_WEBGL
+        PixieShowQuitPage();
+        Application.Quit();
 #else
         Application.Quit();
 #endif

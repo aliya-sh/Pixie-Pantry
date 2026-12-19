@@ -13,6 +13,7 @@ using UnityEngine.Rendering.Universal;
 public static class ModelIcons
 {
     private const int Size = 160;                                          // icon texture size in pixels
+    private const int Supersample = 2;                                     // rendered this many times bigger, then shrunk (smooth edges without MSAA)
     private static readonly Vector3 Studio = new Vector3(5000f, 0f, 5000f); // far outside the main camera's view
 
     private static readonly Dictionary<Object, Sprite> Cache = new Dictionary<Object, Sprite>();
@@ -88,12 +89,13 @@ public static class ModelIcons
         return sprite;
     }
 
+    /// <summary>Lilac behind portraits: the same colour as the circles they sit in.</summary>
+    public static Color PortraitBackground => Color.Lerp(UITheme.Active.Purple, Color.white, 0.6f);
+
     /// <summary>
     /// Puts 'subject' in the studio, points a camera at it from 'cameraOffset', renders one
     /// frame into a RenderTexture and copies it into a Texture2D sprite.
     /// </summary>
-    /// <summary>Lilac behind portraits: the same colour as the circles they sit in.</summary>
-    public static Color PortraitBackground => Color.Lerp(UITheme.Active.Purple, Color.white, 0.6f);
 
     private static Sprite Photograph(GameObject subject, Vector3 cameraOffset, Vector3 lookOffset, float orthoSize, Color background)
     {
@@ -110,11 +112,23 @@ public static class ModelIcons
         cam.backgroundColor = new Color(background.r, background.g, background.b, 0f);
         cam.nearClipPlane = 0.01f;
         cam.farClipPlane = 10f;
+        // Keep the photo as plain as possible. On many Android phones a multisampled (MSAA) or
+        // HDR target, or post-processing, makes the read-back below come out empty, so the
+        // Pixie Garden showed blank cards. Smooth edges come from rendering bigger instead.
+        cam.allowMSAA = false;
+        cam.allowHDR = false;
+        UniversalAdditionalCameraData urp = camGo.AddComponent<UniversalAdditionalCameraData>();
+        urp.renderPostProcessing = false;
+        urp.antialiasing = AntialiasingMode.None;
+        urp.renderShadows = false;
+        urp.requiresDepthTexture = false;
+        urp.requiresColorTexture = false;
         camGo.transform.position = Studio + cameraOffset;
         camGo.transform.LookAt(Studio + lookOffset);
 
-        RenderTexture rt = RenderTexture.GetTemporary(Size, Size, 24, RenderTextureFormat.ARGB32);
-        rt.antiAliasing = 4;
+        int big = Size * Supersample;
+        RenderTexture rt = RenderTexture.GetTemporary(big, big, 24, RenderTextureFormat.ARGB32);
+        rt.antiAliasing = 1;
         cam.targetTexture = rt;
 
         // URP renders a single camera on request; the old Camera.Render() is the fallback.
@@ -122,8 +136,14 @@ public static class ModelIcons
         if (RenderPipeline.SupportsRenderRequest(cam, request)) RenderPipeline.SubmitRenderRequest(cam, request);
         else cam.Render();
 
+        // Shrink the big render to icon size on the GPU (bilinear = smooth edges), then read it.
+        RenderTexture small = RenderTexture.GetTemporary(Size, Size, 0, RenderTextureFormat.ARGB32);
+        small.filterMode = FilterMode.Bilinear;
+        rt.filterMode = FilterMode.Bilinear;
+        Graphics.Blit(rt, small);
+
         RenderTexture previous = RenderTexture.active;
-        RenderTexture.active = rt;
+        RenderTexture.active = small;
         var tex = new Texture2D(Size, Size, TextureFormat.RGBA32, false)
         {
             wrapMode = TextureWrapMode.Clamp,
@@ -135,6 +155,7 @@ public static class ModelIcons
 
         cam.targetTexture = null;
         RenderTexture.ReleaseTemporary(rt);
+        RenderTexture.ReleaseTemporary(small);
         Object.Destroy(camGo);
 
         Sprite sprite = Sprite.Create(tex, new Rect(0, 0, Size, Size), new Vector2(0.5f, 0.5f), 100f);

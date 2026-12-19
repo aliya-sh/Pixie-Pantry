@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ff30186ac8e40104fb52c5a0ac355fae, type: 3}
+  m_Name: World7_PumpkinHollow
+  m_EditorClassIdentifier: Assembly-CSharp::WorldEnvironment
+  worldName: Pumpkin Hollow
+  groundColor: {r: 0.96, g: 0.88, b: 0.74, a: 1}
+  skyColor: {r: 0.95, g: 0.72, b: 0.5, a: 1}
+  lightColor: {r: 1, g: 0.88, b: 0.72, a: 1}
+  lightIntensity: 1.2
+  ambientColor: {r: 0.78, g: 0.66, b: 0.56, a: 1}
+  effect: 1
+  effectColor: {r: 0.95, g: 0.55, b: 0.25, a: 1}
+  effectRate: 7
+  props:
+  - model: {fileID: 919132149155446097, guid: f0c9d4c2b2d6c07469f7d5c623cd0f52, type: 3}
+    position: {x: -3.9, y: 0, z: -4.4}
+    size: 2
+    turnY: 20
+  - model: {fileID: 919132149155446097, guid: 2b7ff68cd7641924abac2890cd010c7c, type: 3}
+    position: {x: 4, y: 0, z: -4.6}
+    size: 1.1
+    turnY: 160
+  - model: {fileID: 919132149155446097, guid: af72c9cf8f2a1e947b41ed65b672190f, type: 3}
+    position: {x: -1.5, y: 0, z: -5.4}
+    size: 1.1
+    turnY: 30
+  - model: {fileID: 919132149155446097, guid: 2b7ff68cd7641924abac2890cd010c7c, type: 3}
+    position: {x: 0.4, y: 0, z: -5.8}
+    size: 0.7
+    turnY: 200
+  - model: {fileID: 919132149155446097, guid: 0c1f41929e5b32e4dbb8f8cc5359a41d, type: 3}
+    position: {x: 2.3, y: 0, z: -5.5}
+    size: 1
+    turnY: 180

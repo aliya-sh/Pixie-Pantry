@@ -389,13 +389,8 @@ public partial class MenuUI : MonoBehaviour
         // bottom with the same gap.
         float step = theme.MenuButtonSize.y + theme.MenuButtonGap;
         float y = menuButtonsBottom;
-        // A web page cannot close itself (Application.Quit does nothing in a browser), so the
-        // WebGL build has no Quit button and the other three move down one place.
-        if (GameManager.CanQuit)
-        {
-            MainButton(root, "Quit", theme.QuitPlank, ButtonStyle.Light, UISprites.Close, y, game.QuitGame);
-            y += step;
-        }
+        MainButton(root, "Quit", theme.QuitPlank, ButtonStyle.Light, UISprites.Close, y, game.QuitGame);
+        y += step;
         MainButton(root, "Settings", theme.SettingsPlank, ButtonStyle.Light, UISprites.Gear, y, () => Show(MenuScreen.Settings));
         MainButton(root, "Shop", theme.ShopPlank, ButtonStyle.Gold, UISprites.Bag, y += step, () => Show(MenuScreen.Shop));
         MainButton(root, "Play", theme.PlayPlank, ButtonStyle.Primary, UISprites.Play, y += step, () => Show(MenuScreen.LevelSelect));
@@ -632,7 +627,7 @@ public partial class MenuUI : MonoBehaviour
     }
 
     /// <summary>
-    /// With 25 levels the list is long, so it opens scrolled to the newest unlocked level.
+    /// With 50 levels the list is long, so it opens scrolled to the newest unlocked level.
     /// Waits one frame: the layout group positions the cards only after they are created.
     /// </summary>
     private IEnumerator ScrollTo(RectTransform card)

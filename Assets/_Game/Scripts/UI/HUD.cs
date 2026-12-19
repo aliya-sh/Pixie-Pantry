@@ -83,6 +83,9 @@ public class HUD : MonoBehaviour
     [SerializeField, Min(0f)] private float paintedExtraHeight = 110f;
     [Tooltip("How far below the top the content of a painted panel starts (under the ribbon).")]
     [SerializeField, Min(0f)] private float paintedContentTop = 70f;
+    [Tooltip("Where the X sits on a painted panel, from its top-right corner. The panel's top\n" +
+             "includes the ribbon, so the X goes lower and further in, onto the wooden board.")]
+    [SerializeField] private Vector2 paintedCloseInset = new Vector2(-56f, -150f);
     [Tooltip("Centre of the title on the painted ribbon, from the panel's top edge.")]
     [SerializeField, Min(0f)] private float ribbonTitleY = 62f;
     [SerializeField] private Vector2 winRibbonSize = new Vector2(800f, 298f);
@@ -616,7 +619,8 @@ public class HUD : MonoBehaviour
         Button resume = UIFactory.Button("Resume", face, "Resume", ButtonStyle.Secondary, UISprites.Play);
         UIFactory.Place((RectTransform)resume.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, top - 140f), new Vector2(540f, theme.ButtonHeight));
         resume.onClick.AddListener(() => { pausePanel.Hide(); manager.Resume(); });
-        UIFactory.CloseButton(card, () => { pausePanel.Hide(); manager.Resume(); }); // X = Resume
+        Button close = UIFactory.CloseButton(card, () => { pausePanel.Hide(); manager.Resume(); }); // X = Resume
+        if (painted != null) ((RectTransform)close.transform).anchoredPosition = paintedCloseInset;
 
         Button restart = UIFactory.Button("Restart", face, "Restart", ButtonStyle.Light, UISprites.Restart);
         UIFactory.Place((RectTransform)restart.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, top - 290f), new Vector2(540f, theme.ButtonHeight));
@@ -629,7 +633,6 @@ public class HUD : MonoBehaviour
         Button quit = UIFactory.Button("Quit", face, "Quit game", ButtonStyle.Light, UISprites.Close);
         UIFactory.Place((RectTransform)quit.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, top - 590f), new Vector2(540f, theme.ButtonHeight));
         quit.onClick.AddListener(GameManager.Instance.QuitGame); // progress is saved first
-        quit.gameObject.SetActive(GameManager.CanQuit); // no Quit in a browser (WebGL)
 
         pausePanel.HideInstant();
     }

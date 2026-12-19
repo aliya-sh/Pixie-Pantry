@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ff30186ac8e40104fb52c5a0ac355fae, type: 3}
+  m_Name: World8_StarlightGrove
+  m_EditorClassIdentifier: Assembly-CSharp::WorldEnvironment
+  worldName: Starlight Grove
+  groundColor: {r: 0.62, g: 0.7, b: 0.8, a: 1}
+  skyColor: {r: 0.16, g: 0.22, b: 0.36, a: 1}
+  lightColor: {r: 0.74, g: 0.82, b: 1, a: 1}
+  lightIntensity: 0.95
+  ambientColor: {r: 0.44, g: 0.5, b: 0.66, a: 1}
+  effect: 3
+  effectColor: {r: 0.7, g: 1, b: 0.75, a: 1}
+  effectRate: 12
+  props:
+  - model: {fileID: 919132149155446097, guid: 35fa2bee9b26bee4e9dcbe935e87d702, type: 3}
+    position: {x: -3.8, y: 0, z: -4.4}
+    size: 2
+    turnY: 0
+  - model: {fileID: 919132149155446097, guid: 22679d008964b9e4a97472b9aa78b726, type: 3}
+    position: {x: 4, y: 0, z: -4.4}
+    size: 1.9
+    turnY: 0
+  - model: {fileID: 919132149155446097, guid: 4d0b10332219ba54b9fe23ac492db14c, type: 3}
+    position: {x: -1.4, y: 0, z: -5.5}
+    size: 0.5
+    turnY: 0
+  - model: {fileID: 919132149155446097, guid: 0c1f41929e5b32e4dbb8f8cc5359a41d, type: 3}
+    position: {x: 0.6, y: 0, z: -5.8}
+    size: 1
+    turnY: 180
+  - model: {fileID: 919132149155446097, guid: 5ab708fb1159ac44291c5ee24d8f77f0, type: 3}
+    position: {x: 2.4, y: 0, z: -5.5}
+    size: 0.8
+    turnY: 30

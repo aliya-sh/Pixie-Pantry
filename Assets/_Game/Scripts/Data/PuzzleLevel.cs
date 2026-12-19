@@ -116,6 +116,21 @@ public class PuzzleLevel : ScriptableObject
         return copy;
     }
 
+    /// <summary>
+    /// Endless mode: each round the ribbon runs a little faster and the clock is shorter.
+    /// The clock never drops below the 3-star time x floor (the 3-star time comes from a
+    /// careful player's time), so the level stays winnable with good play.
+    /// </summary>
+    public void ApplyEndless(int round, float speedPerRound, float maxSpeed, float clockCut, float floor)
+    {
+        beltSpeed = Mathf.Max(beltSpeed, Mathf.Min(maxSpeed, beltSpeed + speedPerRound * round));
+        if (timeLimit > 0f)
+        {
+            float shorter = timeLimit * Mathf.Max(0f, 1f - clockCut * round);
+            timeLimit = Mathf.Min(timeLimit, Mathf.Max(shorter, threeStarTime * floor));
+        }
+    }
+
     /// <summary>Weekly twist: faster belt, fewer slots, or Freshness turned on.</summary>
     public void ApplyTwist(float speedScale, int slotChange, int wiltLaps)
     {

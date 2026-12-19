@@ -38,7 +38,7 @@ public static class PixieBuildTools
         return Build(BuildTarget.StandaloneWindows64, "Builds/Windows/PixiePantry.exe", reveal);
     }
 
-    [MenuItem("Pixie Pantry/Build/WebGL (browser)")]
+    [MenuItem("Pixie Pantry/Build/WebGL Browser")]
     public static void BuildWebGL() => BuildWebGL(true);
 
     /// <summary>
@@ -61,10 +61,49 @@ public static class PixieBuildTools
         PlayerSettings.WebGL.decompressionFallback = true;
         PlayerSettings.WebGL.dataCaching = true;
         PlayerSettings.WebGL.template = "PROJECT:PixieFit"; // Assets/WebGLTemplates/PixieFit: fits 9:16 to the window
-        return Build(BuildTarget.WebGL, "Builds/WebGL", reveal);
+        if (!Build(BuildTarget.WebGL, "Builds/WebGL", false)) return false;
+        PackIntoOnePage("Builds/WebGL");
+        if (reveal) EditorUtility.RevealInFinder("Builds/WebGL/index.html");
+        return true;
     }
 
-    [MenuItem("Pixie Pantry/Build/Android (.apk)")]
+    private const string OnePageTemplate = "Assets/_Game/Scripts/Editor/WebGLSingleFile.html";
+
+    /// <summary>
+    /// A browser will not let a page opened from a file (file://) load other files, so a
+    /// normal WebGL build only shows "Script error." when index.html is double-clicked.
+    /// This puts the three game files INSIDE index.html as base64 text; the page turns them
+    /// back into files in memory. One index.html then works by double-click and on any host.
+    /// </summary>
+    private static void PackIntoOnePage(string folder)
+    {
+        string build = Path.Combine(folder, "Build");
+        string Find(string pattern) => Directory.GetFiles(build, pattern)[0];
+        string Base64(string pattern) => System.Convert.ToBase64String(File.ReadAllBytes(Find(pattern)));
+
+        string page = File.ReadAllText(OnePageTemplate)
+            .Replace("%PRODUCT%", ProductName)
+            .Replace("%COMPANY%", Company)
+            .Replace("%VERSION%", PlayerSettings.bundleVersion)
+            .Replace("%FAVICON%", FaviconBase64(folder)) // the tab icon, also inside the page
+            .Replace("%DATA%", Base64("*.data*"))          // base64 never contains '%'
+            .Replace("%FRAMEWORK%", Base64("*.framework.js*"))
+            .Replace("%CODE%", Base64("*.wasm*"))
+            .Replace("%LOADER%", File.ReadAllText(Find("*.loader.js"))); // last: plain JavaScript
+        File.WriteAllText(Path.Combine(folder, "index.html"), page);
+        Directory.Delete(build, true); // everything is in index.html now
+        File.Delete(Path.Combine(folder, "favicon.png")); // copied by the template; now inside index.html
+        Debug.Log($"Pixie Pantry: WebGL packed into one page ({new FileInfo(Path.Combine(folder, "index.html")).Length / (1024 * 1024)} MB), opens by double-click.");
+    }
+
+    /// <summary>The page template's favicon.png (copied into the build) as base64, or "" if it is missing.</summary>
+    private static string FaviconBase64(string folder)
+    {
+        string icon = Path.Combine(folder, "favicon.png");
+        return File.Exists(icon) ? System.Convert.ToBase64String(File.ReadAllBytes(icon)) : "";
+    }
+
+    [MenuItem("Pixie Pantry/Build/Android APK")]
     public static void BuildAndroid() => BuildAndroid(true);
 
     /// <summary>
