@@ -4,7 +4,7 @@
 |---|---|---|---|
 | Food Kit: strawberry, lemon, pear, mushroom (+ colormap texture) | Ingredients | Kenney (kenney.nl) | CC0 |
 | "Blueberry" | Blueberry ingredient | Poly by Google, via Poly Pizza (poly.pizza/m/0d9SDaJ0Ey9) | **CC-BY 3.0: credit required** |
-| Restaurant Bits: crate, bowl, pot_large (jar_A_medium, kitchencabinet kept for A4) | Crates, recipe bowls, compost pot | Kay Lousberg / KayKit (kaylousberg.com) | CC0 |
+| Restaurant Bits: crate, bowl, pot_large (+ jar_A_medium, kitchencabinet) | Crates, recipe bowls, compost pot | Kay Lousberg / KayKit (kaylousberg.com) | CC0 |
 | Adventurers 2.0: Mage + Rig_Medium_General animations | Queen Mirabel | Kay Lousberg / KayKit | CC0 |
 | Medieval Hexagon Pack: tree_single_A, tree_single_B | Decoration | Kay Lousberg / KayKit | CC0 |
 | Halloween Bits: pumpkin_orange, lantern_standing | Decoration | Kay Lousberg / KayKit | CC0 |
